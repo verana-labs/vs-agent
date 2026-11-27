@@ -19,13 +19,15 @@ export class V2AgentController {
   @Get('info')
   @ApiOperation({
     summary: 'Get agent information',
-    description: 'Identifies this VS Agent instance by the DID it created on its first startup.',
+    description:
+      'Identifies this VS Agent instance by the DID it created on its first startup, and names ' +
+      'the DIDComm endpoints and the version it runs.',
   })
   @ApiOkResponse({ description: 'The agent identified itself', type: AgentInfoDto })
   public async getAgentInfo(): Promise<AgentInfoDto> {
     const agent = await this.vsAgentService.getAgent()
 
-    return { did: agent.did, version: AGENT_VERSION }
+    return { did: agent.did, endpoints: agent.didcomm.config.endpoints, version: AGENT_VERSION }
   }
 
   @Get('health/live')
