@@ -161,7 +161,13 @@ export type MrtdProblemReportReason =
 
 export interface MrtdProblemReportReceivedData {
   connectionId: string
+  /** Thread of the report. A Credo peer starts a new thread for it, so this is the id of the report. */
   threadId: string
+  /**
+   * Parent thread (`pthid`) of the report: the thread of the MRZ or eMRTD request that the peer
+   * declined, as a Credo peer sends it (the `id` that `requestMrz` or `requestEmrtdData` returned).
+   */
+  parentThreadId?: string
   reason: MrtdProblemReportReason
 }
 
