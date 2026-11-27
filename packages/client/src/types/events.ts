@@ -65,6 +65,8 @@ export interface ReceivedUserProfile {
 export interface ProfileReceivedData {
   connectionId: string
   threadId?: string
+  /** Parent thread (`pthid`) of the profile message, when the peer sent one. */
+  parentThreadId?: string
   profile: ReceivedUserProfile
   sendBackYours: boolean
 }
@@ -72,6 +74,8 @@ export interface ProfileReceivedData {
 export interface RequestProfileReceivedData {
   connectionId: string
   threadId: string
+  /** Parent thread (`pthid`) of the request, when the peer sent one. */
+  parentThreadId?: string
   query?: string[]
 }
 
