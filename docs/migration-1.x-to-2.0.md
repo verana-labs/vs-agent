@@ -82,6 +82,10 @@ change, and what 2.0 does not do any more. The environment variables are in the
   envelope `{ id, type, timestamp, data }` to `EVENTS_WEBHOOK_URL`, with
   `Authorization: Bearer ${EVENTS_WEBHOOK_API_KEY}` when the key is set. Deliveries can repeat:
   discard an envelope whose `id` was already seen.
+- `EVENTS_WEBHOOK_URL` has no default. 1.x fell back to `http://localhost:5000` when
+  `EVENTS_BASE_URL` was not set; 2.0 delivers nothing until the variable is set, and warns about
+  nothing, since there is no variable to detect. `EVENTS_BASE_URL` itself is not carried over: its
+  value names the base of the 1.x per-type routes, which no 2.0 controller serves.
 - Event types are renamed and split per protocol:
 
   | 1.x | 2.0 |
@@ -101,20 +105,20 @@ change, and what 2.0 does not do any more. The environment variables are in the
 
 ## Environment variables
 
-Renamed variables are carried over with a warning at startup until 3.0; removed variables are
-reported and ignored.
+Renamed variables are carried over with a warning at startup until 3.0; removed variables, and the
+`SELF_ISSUED_VTC_*` family, are reported and ignored.
 
 | 1.x | 2.0 |
 | --- | --- |
 | `ADMIN_PORT` | `ADMIN_API_PORT` |
 | `AGENT_PORT` | `PUBLIC_API_PORT` |
 | `ADMIN_LOG_LEVEL` | `ADMIN_API_LOG_LEVEL` |
-| `EVENTS_BASE_URL` | `EVENTS_WEBHOOK_URL` (one envelope per event, see above) |
 | `MASTER_LIST_CSCA_LOCATION` | `MRTD_MASTER_LIST_CSCA_LOCATION` |
 | `SELF_ISSUED_VTC_ORG_*`, `SELF_ISSUED_VTC_SERVICE_*` | `ECS_CLAIMS_ORG_*`, `ECS_CLAIMS_SERVICE_*`, see [ECS credential claims](../apps/vs-agent/README.md#ecs-credential-claims) |
 | `AGENT_ENDPOINT`, `AGENT_ENDPOINTS` | derived from `PUBLIC_API_BASE_URL` |
 | `AGENT_PUBLIC_DID` | the agent creates its DID from `PUBLIC_API_BASE_URL` and `AGENT_PUBLIC_DID_METHOD` |
 | `AGENT_DIDCOMM_VERSIONS` | both versions are always served |
+| `EVENTS_BASE_URL` | removed; set `EVENTS_WEBHOOK_URL` to the full URL of the events endpoint (one envelope per event, see above) |
 | `AGENT_LABEL`, `AGENT_NAME`, `AGENT_INVITATION_BASE_URL`, `AGENT_INVITATION_IMAGE_URL`, `REDIRECT_DEFAULT_URL_TO_INVITATION_URL`, `UI_WELCOME_MESSAGE`, `UI_VERANA_CHAIN_ID`, `UI_VERANA_INDEXER_BASE_URL`, `USER_PROFILE_AUTODISCLOSE`, `ADMIN_API_EXTERNAL_PORT`, `REDIS_HOST`, `REDIS_PASSWORD` | removed |
 
 ## Client packages
