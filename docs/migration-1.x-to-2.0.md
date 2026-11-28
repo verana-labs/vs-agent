@@ -9,8 +9,8 @@ change, and what 2.0 does not do any more. The environment variables are in the
 
 ## Administration API
 
-- Every path starts with `/v2` and belongs to a scope: `/v2/agent`, `/v2/didcomm`, `/v2/anoncreds`,
-  `/v2/vt`, `/v2/openid4vc`. Fields are camelCase.
+- Every path starts with `/v2` and belongs to a scope: `/v2/agent`, `/v2/auth`, `/v2/didcomm`,
+  `/v2/anoncreds`, `/v2/vt`, `/v2/openid4vc`. Fields are camelCase.
 - `POST /v1/message` with a `type` is gone. Each protocol has its own routes under `/v2/didcomm`
   (`basic-messages`, `receipts`, `reactions`, `user-profile`, `media-sharing`, `calls`,
   `action-menu`, `question-answer`, `mrtd`, `credential-offer`, `presentation-request`). A route
@@ -34,7 +34,7 @@ change, and what 2.0 does not do any more. The environment variables are in the
 - `autoAccept` defaults to `false`, as the specification requires. 1.x issued the credential as
   soon as the holder accepted the offer. A 2.0 controller either passes `autoAccept: true` on the
   offer, or waits for the `request-received` state and calls
-  `POST /v2/didcomm/credential-exchanges/{id}/accept`.
+  `POST /v2/didcomm/credential-exchanges/{id}/accept-request`.
 - Revoking a credential (`POST /v2/anoncreds/revoke-credential`) updates the registry only. 1.x
   also sent a revocation notification to the holder over DIDComm. 2.0 does not, and the VT-flow
   route `revoke-credential` of 1.x is gone.
@@ -67,8 +67,9 @@ change, and what 2.0 does not do any more. The environment variables are in the
   `/v1/vt/json-schema-credentials` routes are gone. The agent publishes its own credentials and the
   JSON Schema Credentials of the types it issues itself, from its on-chain permissions.
 - Credential types are now AnonCreds credential definitions (`/v2/anoncreds/credential-definitions`),
-  with `import` but no `export`.
-- Flows live under `/v2/vt/flows`, with `start-validation`, `validate` and `reject`.
+  with `import` and `export`.
+- Flows live under `/v2/vt/flows`, with `claims`, `oob-link`, `start-validation`, `validate` and
+  `reject`.
 
 ### Other removals
 
@@ -100,8 +101,8 @@ change, and what 2.0 does not do any more. The environment variables are in the
 
 - A refused exchange shows as `state: 'abandoned'` with `errorMessage` on the record, not as a
   `declined` event.
-- The answer to a question (`didcomm.question-answer.answer-received`) carries the `text` of the
-  selected response. 1.x `menu-select` carried the item `id`.
+- The answer to a question (`didcomm.question-answer.answer-received`) carries the text of the
+  selected response, as `response`. 1.x `menu-select` carried the item `id`.
 
 ## Environment variables
 
@@ -114,17 +115,26 @@ Renamed variables are carried over with a warning at startup until 3.0; removed 
 | `AGENT_PORT` | `PUBLIC_API_PORT` |
 | `ADMIN_LOG_LEVEL` | `ADMIN_API_LOG_LEVEL` |
 | `MASTER_LIST_CSCA_LOCATION` | `MRTD_MASTER_LIST_CSCA_LOCATION` |
-| `SELF_ISSUED_VTC_ORG_*`, `SELF_ISSUED_VTC_SERVICE_*` | `ECS_CLAIMS_ORG_*`, `ECS_CLAIMS_SERVICE_*`, see [ECS credential claims](../apps/vs-agent/README.md#ecs-credential-claims) |
+| `SELF_ISSUED_VTC_ORG_*`, `SELF_ISSUED_VTC_SERVICE_*` | removed; set the claims again as `ECS_CLAIMS_ORG_*` and `ECS_CLAIMS_SERVICE_*`, whose suffixes changed (for example `COUNTRYCODE` is `COUNTRY_CODE`), see [ECS credential claims](../apps/vs-agent/README.md#ecs-credential-claims) |
 | `AGENT_ENDPOINT`, `AGENT_ENDPOINTS` | derived from `PUBLIC_API_BASE_URL` |
 | `AGENT_PUBLIC_DID` | the agent creates its DID from `PUBLIC_API_BASE_URL` and `AGENT_PUBLIC_DID_METHOD` |
 | `AGENT_DIDCOMM_VERSIONS` | both versions are always served |
 | `EVENTS_BASE_URL` | removed; set `EVENTS_WEBHOOK_URL` to the full URL of the events endpoint (one envelope per event, see above) |
 | `AGENT_LABEL`, `AGENT_NAME`, `AGENT_INVITATION_BASE_URL`, `AGENT_INVITATION_IMAGE_URL`, `REDIRECT_DEFAULT_URL_TO_INVITATION_URL`, `UI_WELCOME_MESSAGE`, `UI_VERANA_CHAIN_ID`, `UI_VERANA_INDEXER_BASE_URL`, `USER_PROFILE_AUTODISCLOSE`, `ADMIN_API_EXTERNAL_PORT`, `REDIS_HOST`, `REDIS_PASSWORD` | removed |
 
-## Client packages
+## Packages
 
-- `@verana-labs/vs-agent-client` exposes the v2 API as `client.agent`, `client.didcomm`,
-  `client.anoncreds`, `client.vt` and `client.openid4vc`, and an `EventDispatcher` typed per event.
+- `@verana-labs/vs-agent-client` exposes the v2 API as `client.auth`, `client.agent`,
+  `client.didcomm`, `client.anoncreds` and `client.vt`, and an `EventDispatcher` typed per event.
   See its [README](../packages/client/README.md).
+- `@verana-labs/vs-agent-model` keeps the 1.x message classes (`TextMessage`,
+  `CredentialIssuanceMessage` and the others) for the in-process plugins only. The v2 API does not
+  accept them, and the client does not use them: call the client method of each protocol instead.
+  The 1.x event classes `ConnectionStateUpdated`, `MessageReceived` and `PresentationStateUpdated`
+  and the `ExtendedDidExchangeState` enum are gone: the Events API types are in the client.
+- `@verana-labs/vs-agent-sdk` does not emit `VsAgentEventTypes.ConnectionStateUpdated`,
+  `VsAgentEventTypes.MessageReceived` and `VsAgentEventTypes.PresentationStateUpdated` any more,
+  and `msgToEvent` and `getRecordId` are gone. A plugin listens to the Credo record events or to
+  the module events instead.
 - `@verana-labs/vs-agent-nestjs-client` consumes the v2 events. Its
   [README](../packages/nestjs-client/README.md) lists the database migration a 1.x host writes.
