@@ -67,7 +67,7 @@
     },
     "/v2/agent/info": {
       "get": {
-        "description": "Identifies this VS Agent instance by the DID it created on its first startup.",
+        "description": "Identifies this VS Agent instance by the DID it created on its first startup, and names the DIDComm endpoints and the version it runs.",
         "operationId": "V2AgentController_getAgentInfo_v2",
         "parameters": [],
         "responses": {
@@ -3643,6 +3643,16 @@
             "description": "DID of the agent, created on its first startup",
             "example": "did:webvh:QmScid:agent.example.com"
           },
+          "endpoints": {
+            "description": "DIDComm service endpoints of this agent, as published in its DID Document. A controller uses them to check which host and path the agent is reachable on, before it trusts a deployment with peers.",
+            "example": [
+              "wss://agent.example.com/didcomm"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "version": {
             "type": "string",
             "description": "Running application version",
@@ -3650,6 +3660,7 @@
           }
         },
         "required": [
+          "endpoints",
           "version"
         ]
       },

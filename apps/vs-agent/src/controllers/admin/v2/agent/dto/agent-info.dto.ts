@@ -10,6 +10,16 @@ export class AgentInfoDto {
   did?: string
 
   @ApiProperty({
+    type: [String],
+    description:
+      'DIDComm service endpoints of this agent, as published in its DID Document. A controller ' +
+      'uses them to check which host and path the agent is reachable on, before it trusts a ' +
+      'deployment with peers.',
+    example: ['wss://agent.example.com/didcomm'],
+  })
+  endpoints!: string[]
+
+  @ApiProperty({
     type: String,
     description: 'Running application version',
     example: '1.8.1',
