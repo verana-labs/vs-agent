@@ -68,8 +68,8 @@ export class SendProfileBodyDto {
 
   @ApiPropertyOptional({
     description:
-      'Thread of the request-profile message this profile answers (`threadId` of the ' +
-      '`didcomm.user-profile.request-profile-received` event)',
+      'Thread of the request-profile or profile message this profile answers (`threadId` of the ' +
+      '`didcomm.user-profile.request-profile-received` or `didcomm.user-profile.profile-received` event)',
   })
   @IsOptional()
   @IsString()

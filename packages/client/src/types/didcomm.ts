@@ -190,7 +190,7 @@ export interface SendProfileBody {
   connectionId: string
   profile?: UserProfile
   sendBackYours?: boolean
-  /** Thread of the request-profile message this profile answers. */
+  /** Thread of the request-profile or profile message this profile answers. */
   threadId?: string
   /** Thread this profile is a step of, sent as the parent thread (`pthid`) of the message. */
   parentThreadId?: string
