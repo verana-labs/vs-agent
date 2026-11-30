@@ -3,7 +3,6 @@ import { ECS } from '@verana-labs/vs-agent-model'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { connectionEvents } from '../src/events/ConnectionEvents'
-import { VsAgentEventTypes } from '../src/events/VsAgentEvents'
 import { createInvitation } from '../src/utils/agent'
 import { linkedVpFragment } from '../src/utils/setupSelfTr'
 
@@ -97,30 +96,31 @@ describe('the single use of a v2 invitation', () => {
   const findAllByOutOfBandId = vi.fn()
   const findById = vi.fn()
   const getCreatedDids = vi.fn()
-  const emit = vi.fn()
+  const queryFeatures = vi.fn()
 
   const makeConnectedAgent = () => ({
     did: DID,
     context: {},
     dids: { getCreatedDids },
-    events: { on: vi.fn(), emit },
+    events: { on: vi.fn() },
     didcomm: {
       oob: { findById },
       connections: { findAllByOutOfBandId, hangup, deleteById },
+      discovery: { queryFeatures },
     },
   })
 
   const stateChangeHandler = async () => {
     const agent = makeConnectedAgent()
-    await connectionEvents(agent as never, { logger: { warn: vi.fn(), error: vi.fn() } as never })
+    await connectionEvents(agent as never, {
+      discoveryOptions: [{ featureType: 'protocol', match: '*' }],
+      logger: { warn: vi.fn(), error: vi.fn() } as never,
+    })
     const [, handler] = agent.events.on.mock.calls.find(
       ([type]) => type === DidCommConnectionEventTypes.DidCommConnectionStateChanged,
     ) as [string, (event: { payload: { connectionRecord: unknown } }) => Promise<void>]
     return handler
   }
-
-  const stateUpdates = () =>
-    emit.mock.calls.filter(([, event]) => event.type === VsAgentEventTypes.ConnectionStateUpdated)
 
   const outOfBandRecord = (recipientDid?: string, reusable = false) => ({
     id: OOB_ID,
@@ -145,7 +145,7 @@ describe('the single use of a v2 invitation', () => {
 
     expect(hangup).not.toHaveBeenCalled()
     expect(deleteById).not.toHaveBeenCalled()
-    expect(stateUpdates()).toHaveLength(1)
+    expect(queryFeatures).toHaveBeenCalledOnce()
   })
 
   it('keeps every connection of an invitation issued under an alternative DID of the agent', async () => {
@@ -157,17 +157,17 @@ describe('the single use of a v2 invitation', () => {
     await handler({ payload: { connectionRecord: second } })
 
     expect(hangup).not.toHaveBeenCalled()
-    expect(stateUpdates()).toHaveLength(1)
+    expect(queryFeatures).toHaveBeenCalledOnce()
   })
 
-  it('closes the connection that comes after the first one, and reports no state for it', async () => {
+  it('closes the connection that comes after the first one, and queries no features of it', async () => {
     const handler = await stateChangeHandler()
 
     await handler({ payload: { connectionRecord: second } })
 
     expect(hangup).toHaveBeenCalledWith({ connectionId: 'second' })
     expect(deleteById).toHaveBeenCalledWith('second')
-    expect(stateUpdates()).toHaveLength(0)
+    expect(queryFeatures).not.toHaveBeenCalled()
   })
 
   it('keeps the first connection of the invitation', async () => {
@@ -177,7 +177,7 @@ describe('the single use of a v2 invitation', () => {
 
     expect(hangup).not.toHaveBeenCalled()
     expect(deleteById).not.toHaveBeenCalled()
-    expect(stateUpdates()).toHaveLength(1)
+    expect(queryFeatures).toHaveBeenCalledOnce()
   })
 
   it('keeps the connection that claimed the invitation record, also when it is not the oldest', async () => {
@@ -212,21 +212,7 @@ describe('the single use of a v2 invitation', () => {
     await handler({ payload: { connectionRecord: second } })
 
     expect(hangup).not.toHaveBeenCalled()
-    expect(stateUpdates()).toHaveLength(1)
-  })
-
-  it('reports the invitation record of a connection as its invitationId, not its out-of-band record', async () => {
-    findById.mockResolvedValue({ id: OOB_ID, reusable: true, getTag: vi.fn(() => undefined) })
-    const claimed = {
-      ...second,
-      getTag: vi.fn((name: string) => (name === 'invitationId' ? OOB_ID : undefined)),
-    }
-    const handler = await stateChangeHandler()
-
-    await handler({ payload: { connectionRecord: first } })
-    await handler({ payload: { connectionRecord: claimed } })
-
-    expect(stateUpdates().map(([, event]) => event.payload.event.invitationId)).toEqual([undefined, OOB_ID])
+    expect(queryFeatures).toHaveBeenCalledOnce()
   })
 
   it('leaves a v1 connection to the handshake of the DID exchange protocol', async () => {
@@ -237,6 +223,6 @@ describe('the single use of a v2 invitation', () => {
     await handler({ payload: { connectionRecord: v1 } })
 
     expect(hangup).not.toHaveBeenCalled()
-    expect(stateUpdates()).toHaveLength(1)
+    expect(queryFeatures).toHaveBeenCalledOnce()
   })
 })

@@ -1,4 +1,9 @@
-import { DidCommOutOfBandEventTypes, DidCommOutOfBandRole } from '@credo-ts/didcomm'
+import {
+  DidCommConnectionRepository,
+  DidCommDiscoverFeaturesEventTypes,
+  DidCommOutOfBandEventTypes,
+  DidCommOutOfBandRole,
+} from '@credo-ts/didcomm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { connectionEvents } from '../src/events/ConnectionEvents'
@@ -59,5 +64,45 @@ describe('feature query after a handshake reuse', () => {
 
     await expect(reuse(queries)).resolves.toBeUndefined()
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no route to the peer'))
+  })
+})
+
+describe('disclosed features', () => {
+  it('stores each disclosed feature in the metadata of the connection', async () => {
+    const on = vi.fn()
+    const update = vi.fn()
+    const context = { dependencyManager: { resolve: vi.fn(() => ({ update })) } }
+    await connectionEvents({ context, events: { on } } as never, { logger: logger as never })
+    const [, handler] = on.mock.calls.find(
+      ([type]) => type === DidCommDiscoverFeaturesEventTypes.DisclosureReceived,
+    ) as [string, (event: { payload: unknown }) => Promise<void>]
+    const add = vi.fn()
+    const connection = { id: 'conn-1', metadata: { add } }
+    const feature = (type: string, id: string) => ({ type, id, toJSON: () => ({ 'feature-type': type, id }) })
+
+    await handler({
+      payload: {
+        connection,
+        disclosures: [
+          feature('protocol', 'https://didcomm.org/basicmessage/2.0'),
+          feature('goal-code', 'login'),
+        ],
+      },
+    })
+
+    expect(add.mock.calls).toEqual([
+      [
+        'features-protocol',
+        {
+          'https://didcomm.org/basicmessage/2.0': {
+            'feature-type': 'protocol',
+            id: 'https://didcomm.org/basicmessage/2.0',
+          },
+        },
+      ],
+      ['features-goal-code', { login: { 'feature-type': 'goal-code', id: 'login' } }],
+    ])
+    expect(context.dependencyManager.resolve).toHaveBeenCalledWith(DidCommConnectionRepository)
+    expect(update).toHaveBeenCalledWith(context, connection)
   })
 })

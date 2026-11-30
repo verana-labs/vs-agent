@@ -3,7 +3,6 @@ import type { BaseEvent } from '@credo-ts/core'
 import type { DidCommProofExchangeRecord, DidCommProofState } from '@credo-ts/didcomm'
 
 import {
-  ConnectionStateUpdated,
   Event,
   IndexerNotification,
   InvitationStateUpdated,
@@ -11,7 +10,6 @@ import {
 } from '@verana-labs/vs-agent-model'
 
 export enum VsAgentEventTypes {
-  ConnectionStateUpdated = 'vs-agent-connection-state-updated',
   InvitationStateUpdated = 'vs-agent-invitation-state-updated',
   PresentationTrustDecided = 'vs-agent-presentation-trust-decided',
   VtFlowStateUpdated = 'vs-agent-vt-flow-state-updated',
@@ -19,12 +17,6 @@ export enum VsAgentEventTypes {
   ModuleMessageReceived = 'vs-agent-module-message-received',
 }
 
-export interface VsAgentConnectionStateEvent extends BaseEvent {
-  type: typeof VsAgentEventTypes.ConnectionStateUpdated
-  payload: {
-    event: ConnectionStateUpdated
-  }
-}
 export interface VsAgentInvitationStateUpdatedEvent extends BaseEvent {
   type: typeof VsAgentEventTypes.InvitationStateUpdated
   payload: {
