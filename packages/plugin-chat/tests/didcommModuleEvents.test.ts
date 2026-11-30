@@ -128,12 +128,39 @@ describe('chat module events', () => {
     expect(emitted).toHaveLength(0)
   })
 
+  it('emits a received profile request with its thread and parent thread', async () => {
+    const { emitted, process } = fakeAgent()
+
+    await process({
+      connection: { id: 'conn-1' },
+      message: {
+        type: 'https://didcomm.org/user-profile/1.0/request-profile',
+        threadId: 'request-1',
+        thread: { parentThreadId: 'flow-1' },
+        query: ['displayName'],
+      },
+    })
+
+    expect(emitted).toEqual([
+      {
+        type: 'didcomm.user-profile.request-profile-received',
+        data: {
+          connectionId: 'conn-1',
+          threadId: 'request-1',
+          parentThreadId: 'flow-1',
+          query: ['displayName'],
+        },
+      },
+    ])
+  })
+
   it('emits a received profile from the module event, with the picture resolved', () => {
     const { emitted, emit } = fakeAgent()
 
     emit('DidCommConnectionProfileUpdated', {
       connection: { id: 'conn-1' },
       threadId: 't-9',
+      parentThreadId: 'flow-1',
       sendBackYoursRequested: true,
       profile: {
         displayName: 'Alice',
@@ -147,6 +174,7 @@ describe('chat module events', () => {
         data: {
           connectionId: 'conn-1',
           threadId: 't-9',
+          parentThreadId: 'flow-1',
           sendBackYours: true,
           profile: {
             displayName: 'Alice',

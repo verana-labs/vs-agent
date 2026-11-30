@@ -19,9 +19,10 @@ change, and what 2.0 does not do any more. The environment variables are in the
 - Lists are paginated with a cursor (`limit`, `cursor`, `nextCursor`), not returned whole.
 - Errors come as `{ "error": { "code", "message", "details?" } }`, with stable codes such as
   `UNKNOWN_ID`, `INVALID_INPUT`, `INVALID_STATE`.
-- The agent information at `GET /v2/agent/info` returns `did` and `version`. `label`,
-  `isInitialized` and `publicDid` are gone: `AGENT_LABEL` is not read any more, and the readiness
-  probe at `GET /v2/agent/health/ready` replaces `isInitialized`.
+- The agent information at `GET /v2/agent/info` returns `did`, `endpoints` (the DIDComm service
+  endpoints of the agent) and `version`. `label`, `isInitialized` and `publicDid` are gone:
+  `AGENT_LABEL` is not read any more, and the readiness probe at `GET /v2/agent/health/ready`
+  replaces `isInitialized`.
 - A send body takes no caller-chosen `id`. The agent assigns the DIDComm message id and returns
   it. A retried request sends twice.
 

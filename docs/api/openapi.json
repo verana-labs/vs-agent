@@ -67,7 +67,7 @@
     },
     "/v2/agent/info": {
       "get": {
-        "description": "Identifies this VS Agent instance by the DID it created on its first startup.",
+        "description": "Identifies this VS Agent instance by the DID it created on its first startup, and names the DIDComm endpoints and the version it runs.",
         "operationId": "V2AgentController_getAgentInfo_v2",
         "parameters": [],
         "responses": {
@@ -3643,6 +3643,16 @@
             "description": "DID of the agent, created on its first startup",
             "example": "did:webvh:QmScid:agent.example.com"
           },
+          "endpoints": {
+            "description": "DIDComm service endpoints of this agent, as published in its DID Document. A controller uses them to check which host and path the agent is reachable on, before it trusts a deployment with peers.",
+            "example": [
+              "wss://agent.example.com/didcomm"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "version": {
             "type": "string",
             "description": "Running application version",
@@ -3650,6 +3660,7 @@
           }
         },
         "required": [
+          "endpoints",
           "version"
         ]
       },
@@ -5188,7 +5199,12 @@
           },
           "threadId": {
             "type": "string",
-            "description": "Thread of the message this profile answers"
+            "description": "Thread of the request-profile or profile message this profile answers (`threadId` of the `didcomm.user-profile.request-profile-received` or `didcomm.user-profile.profile-received` event)"
+          },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Thread this profile is a step of, sent as the parent thread (`pthid`) of the message. A peer that runs several exchanges inside one enclosing protocol thread uses it to tell which thread the profile belongs to.",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
           }
         },
         "required": [
@@ -5592,6 +5608,11 @@
             "type": "string",
             "description": "Connection to send the request on",
             "example": "conn-1234-5678"
+          },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Thread this request is a step of, sent as the parent thread (`pthid`) of the request. A controller that asks for the MRZ as part of an enclosing exchange names that exchange here, so that the peer can tell which flow the request belongs to.",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
           }
         },
         "required": [

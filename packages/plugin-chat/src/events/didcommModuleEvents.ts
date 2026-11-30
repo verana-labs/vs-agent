@@ -37,6 +37,7 @@ const CATALOG: Record<string, (message: Message, connectionId: string) => Record
   'https://didcomm.org/user-profile/1.0/request-profile': (message, connectionId) => ({
     connectionId,
     threadId: message.threadId,
+    parentThreadId: message.thread?.parentThreadId,
     query: message.query,
   }),
   'https://didcomm.org/media-sharing/1.0/request-media': (message, connectionId) => ({
@@ -104,6 +105,7 @@ export function registerDidcommModuleEvents(agent: VsAgent): void {
       emitModuleMessageEvent(agent, 'didcomm.user-profile.profile-received', {
         connectionId: payload.connection.id,
         threadId: payload.threadId,
+        parentThreadId: payload.parentThreadId,
         profile: payload.profile,
         sendBackYours: payload.sendBackYoursRequested ?? false,
       })
