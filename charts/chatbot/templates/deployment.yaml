@@ -116,6 +116,8 @@ spec:
             # Base URL for the WebRTC server
             - name: WEBRTC_SERVER_BASE_URL
               value: "{{ tpl .Values.env.webrtcUrl . }}"
+            - name: PORT
+              value: {{ .Values.env.port | default 5000 | quote }}
             ports:
             -  containerPort: {{ .Values.env.port | default 5000 }}
             startupProbe:
