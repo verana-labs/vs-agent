@@ -118,6 +118,24 @@ spec:
               value: "{{ tpl .Values.env.webrtcUrl . }}"
             ports:
             -  containerPort: {{ .Values.env.port | default 5000 }}
+            startupProbe:
+              tcpSocket:
+                port: {{ .Values.env.port | default 5000 }}
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 60
+            livenessProbe:
+              tcpSocket:
+                port: {{ .Values.env.port | default 5000 }}
+              periodSeconds: 60
+              timeoutSeconds: 5
+              failureThreshold: 3
+            readinessProbe:
+              tcpSocket:
+                port: {{ .Values.env.port | default 5000 }}
+              periodSeconds: 15
+              timeoutSeconds: 5
+              failureThreshold: 2
             {{- if .Values.resources }}
             resources:
 {{- toYaml .Values.resources | nindent 14 }}
