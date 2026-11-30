@@ -7,6 +7,7 @@ import {
   createPresentation,
   generateDigestSRI,
   getClaims,
+  getDataIntegrityCryptosuite,
   getVerificationMethodId,
   linkedVpFragment,
   signerW3c,
@@ -91,7 +92,11 @@ async function signSelfIssuedEcsCredential(
     credentialSchema: { id: credentialSchema.id, type: credentialSchema.type },
     validUntil,
   })
-  const verificationMethodId = getVerificationMethodId(agent.config.logger, didRecord)
+  const verificationMethodId = getVerificationMethodId(
+    agent.config.logger,
+    didRecord,
+    getDataIntegrityCryptosuite(agent),
+  )
   const signedCredential = await signerW3c(agent, unsignedCredential, verificationMethodId)
   const presentation = createPresentation({
     id: presentationId,

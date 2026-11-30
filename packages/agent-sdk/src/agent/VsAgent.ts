@@ -60,6 +60,7 @@ import { vtFlowEvents } from '../events/VtFlowEvents'
 import { watchIssuanceRepair } from '../vtFlow/issuanceRepair'
 import { createInvitation } from '../utils/agent'
 import { EcsClaims } from '../utils/ecsClaims'
+import { getDataIntegrityCryptosuite } from '../utils/setupSelfTr'
 
 const MANAGED_DIDCOMM_SERVICE_TYPES: readonly string[] = [DidCommV1Service.type, NewDidCommV2Service.type]
 const KEY_AGREEMENT_FRAGMENT = 'key-agreement-1'
@@ -273,6 +274,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       const signingKeyRelationsChanged = alignSigningKeyRelations(
         didDocument,
         didWebvhUpdateKeys(existingRecord.metadata.get('log')),
+        getDataIntegrityCryptosuite(this),
       )
       const removedLinkedVpServices = removeUnservedLinkedVpServices(didDocument, {
         publicApiBaseUrl: this.publicApiBaseUrl,
@@ -280,8 +282,9 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
         jsc: existingRecord.metadata.get('_vt/jsc') ?? undefined,
       })
       const publicationChanged = signingKeyRelationsChanged || removedLinkedVpServices.length > 0
-      const ed25519VerificationMethodId = this.findEd25519VerificationMethodId(didDocument)
+      const ed25519VerificationMethodId = this.findDidCommEd25519VerificationMethodId(didDocument)
       const keyAgreementKey = await this.replaceDerivedKeyAgreementKey(existingRecord, didDocument)
+      const mldsa44Key = await this.ensureMldsa44Key(existingRecord, didDocument)
       const servicesChanged =
         !ed25519VerificationMethodId ||
         JSON.stringify(
@@ -297,6 +300,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       })
       if (
         keyAgreementKey ||
+        mldsa44Key ||
         servicesChanged ||
         adminEntryChanged ||
         artifactServicesChanged ||
@@ -325,6 +329,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
         }
         // Mapped only once the document publishes the key, so an interrupted update is retried on the next start
         if (keyAgreementKey) await this.addDidKey(didDocument.id, keyAgreementKey)
+        if (mldsa44Key) await this.addDidKey(didDocument.id, mldsa44Key)
         if (signingKeyRelationsChanged) {
           this.logger?.info(
             `Signing key of ${didDocument.id} is now under authentication and assertionMethod, without the did:webvh update key`,
@@ -378,7 +383,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
   // The signing key comes first: a v1 did:webvh document types the update key as
   // Ed25519VerificationKey2020 too, and lists it before the key of the agent. Then prefer
   // Ed25519VerificationKey2020 over Multikey: webvh's update Multikey is not ours to use.
-  private findEd25519VerificationMethodId(didDocument: DidDocument): string | undefined {
+  private findDidCommEd25519VerificationMethodId(didDocument: DidDocument): string | undefined {
     const signingKeyId = findSigningVerificationMethodId(didDocument)
     if (signingKeyId) return signingKeyId
     const vms = didDocument.verificationMethod ?? []
@@ -462,6 +467,71 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
     }
   }
 
+  private async ensureMldsa44Key(
+    didRecord: DidRecord,
+    didDocument: DidDocument,
+  ): Promise<DidDocumentKey | undefined> {
+    if (getDataIntegrityCryptosuite(this) !== 'mldsa44-jcs-2024') return
+
+    const verificationMethod = (didDocument.verificationMethod ?? []).find(
+      method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
+    )
+    const relativeKeyId = verificationMethod?.id.slice(didDocument.id.length)
+    const existingKey = didRecord.keys?.find(key => key.didDocumentRelativeKeyId === relativeKeyId)
+    const kms = this.agentContext.resolve(Kms.KeyManagementApi)
+    if (verificationMethod && existingKey) {
+      try {
+        const { publicKey } = await kms.getPublicKey({ keyId: existingKey.kmsKeyId })
+        if (
+          Kms.PublicJwk.fromPublicJwk(publicKey as Kms.KmsJwkPublicAsymmetric).fingerprint ===
+          verificationMethod.publicKeyMultibase
+        )
+          return
+      } catch (error) {
+        if (!(error instanceof Kms.KeyManagementKeyNotFoundError)) throw error
+      }
+    }
+
+    const { keyId, publicJwk } = await kms.createKey({ type: { kty: 'AKP', alg: 'ML-DSA-44' } })
+    const publicKeyMultibase = Kms.PublicJwk.fromPublicJwk(publicJwk).fingerprint
+    const verificationMethodId = `${didDocument.id}#${publicKeyMultibase}`
+    const currentMethodId = verificationMethod?.id
+
+    didDocument.context = [
+      ...new Set([
+        ...(Array.isArray(didDocument.context)
+          ? didDocument.context
+          : didDocument.context
+            ? [didDocument.context]
+            : []),
+        'https://w3id.org/security/multikey/v1',
+      ]),
+    ]
+    didDocument.verificationMethod = [
+      ...(didDocument.verificationMethod ?? []).filter(method => method.id !== currentMethodId),
+      {
+        controller: didDocument.id,
+        id: verificationMethodId,
+        publicKeyMultibase,
+        type: 'Multikey',
+      },
+    ]
+    for (const purpose of ['authentication', 'assertionMethod'] as const) {
+      const relationships = didDocument[purpose] ?? []
+      didDocument[purpose] = [
+        ...relationships.filter(
+          method => (typeof method === 'string' ? method : method.id) !== currentMethodId,
+        ),
+        verificationMethodId,
+      ]
+    }
+
+    return {
+      kmsKeyId: keyId,
+      didDocumentRelativeKeyId: `#${publicKeyMultibase}`,
+    }
+  }
+
   private async addDidKey(did: string, key: DidDocumentKey): Promise<void> {
     const didRepository = this.agentContext.resolve(DidRepository)
     const [record] = await didRepository.findByQuery(this.agentContext, { did })
@@ -498,6 +568,23 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
     }
     const verificationMethodId = `${publicDid}#${publicKeyMultibase}`
     const keyAgreementKey = await this.createKeyAgreementKey()
+    const cryptosuite = getDataIntegrityCryptosuite(this)
+    const mldsa44Key =
+      cryptosuite === 'mldsa44-jcs-2024'
+        ? await kms.createKey({ type: { kty: 'AKP', alg: 'ML-DSA-44' } })
+        : undefined
+    const mldsa44PublicKeyMultibase = mldsa44Key
+      ? Kms.PublicJwk.fromPublicJwk(mldsa44Key.publicJwk).fingerprint
+      : undefined
+    const mldsa44DidDocumentKey: DidDocumentKey | undefined = mldsa44Key
+      ? {
+          kmsKeyId: mldsa44Key.keyId,
+          didDocumentRelativeKeyId: `#${mldsa44PublicKeyMultibase}`,
+        }
+      : undefined
+    const mldsa44VerificationMethodId = mldsa44PublicKeyMultibase
+      ? `${publicDid}#${mldsa44PublicKeyMultibase}`
+      : undefined
 
     // Remove legacy if exist
     const legacyContexts = ['https://w3id.org/security/suites/ed25519-2018/v1']
@@ -519,6 +606,16 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
         publicKeyMultibase,
         type: 'Ed25519VerificationKey2020',
       },
+      ...(mldsa44VerificationMethodId && mldsa44PublicKeyMultibase
+        ? [
+            {
+              controller: publicDid,
+              id: mldsa44VerificationMethodId,
+              publicKeyMultibase: mldsa44PublicKeyMultibase,
+              type: 'Multikey',
+            },
+          ]
+        : []),
       {
         controller: publicDid,
         id: keyAgreementId,
@@ -527,8 +624,14 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       },
     ]
 
-    const authentication = verificationMethodId
-    const assertionMethod = verificationMethodId
+    const authentication = [
+      verificationMethodId,
+      ...(mldsa44VerificationMethodId ? [mldsa44VerificationMethodId] : []),
+    ]
+    const assertionMethod = [
+      verificationMethodId,
+      ...(mldsa44VerificationMethodId ? [mldsa44VerificationMethodId] : []),
+    ]
     const keyAgreement = keyAgreementId
 
     const didcommServices = this.getDidCommServices(publicDid, verificationMethodId)
@@ -544,8 +647,8 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
     didDocument.verificationMethod = [...filteredMethods, ...verificationMethods]
     // Replace (not merge): keeps did:webvh's update key out of DIDComm relations.
     // Same pattern as didcomm-mediator/src/agent/DidCommMediatorAgent.ts.
-    didDocument.authentication = [authentication]
-    didDocument.assertionMethod = [assertionMethod]
+    didDocument.authentication = authentication
+    didDocument.assertionMethod = assertionMethod
     didDocument.keyAgreement = [keyAgreement]
     didDocument.service = [
       ...(didDocument.service
@@ -554,7 +657,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       ...didcommServices,
     ]
 
-    return [didDocumentKey, keyAgreementKey.key]
+    return [didDocumentKey, ...(mldsa44DidDocumentKey ? [mldsa44DidDocumentKey] : []), keyAgreementKey.key]
   }
 
   private addLinkedVpContext(didDocument: DidDocument) {

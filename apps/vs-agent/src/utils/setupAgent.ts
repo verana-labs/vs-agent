@@ -30,6 +30,7 @@ import {
   ENABLE_PUBLIC_API_SWAGGER,
   TRUSTED_ECS_ECOSYSTEM_DIDS,
   AGENT_MODE,
+  DATA_INTEGRITY_CRYPTOSUITE,
   DEFAULT_LOGO_SVG,
   DEFAULT_PRIVACY_HTML,
   DEFAULT_TERMS_HTML,
@@ -103,6 +104,7 @@ export const setupAgent = async ({
         endpoints,
         didcommVersions: ['v1', 'v2'],
         vtFlow: {
+          dataIntegrityCryptosuite: DATA_INTEGRITY_CRYPTOSUITE,
           autoIssueCredentialOnRequest: true,
           autoAcceptOnboardingRequest: true,
           autoAcceptIssuanceRequest: true,

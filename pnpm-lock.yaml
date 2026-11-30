@@ -31,15 +31,15 @@ overrides:
   '@hyperledger/anoncreds-nodejs': 0.4.1
   '@hyperledger/anoncreds-shared': 0.4.1
   libphonenumber-js: ^1.12.33
-  '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730
-  '@credo-ts/askar': 0.8.0-alpha-20261118113730
-  '@credo-ts/core': 0.8.0-alpha-20261118113730
-  '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+  '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538
+  '@credo-ts/askar': 0.8.0-pr-3356-20261127234538
+  '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+  '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
   '@credo-ts/didcomm-action-menu': 0.8.0
   '@credo-ts/didcomm-question-answer': 0.8.0
-  '@credo-ts/node': 0.8.0-alpha-20261118113730
-  '@credo-ts/openid4vc': 0.8.0-alpha-20261118113730
-  '@credo-ts/webvh': 0.8.0-alpha-20261118113730
+  '@credo-ts/node': 0.8.0-pr-3356-20261127234538
+  '@credo-ts/openid4vc': 0.8.0-pr-3356-20261127234538
+  '@credo-ts/webvh': 0.8.0-pr-3356-20261127234538
 
 patchedDependencies:
   '@credo-ts/didcomm-action-menu@0.8.0':
@@ -84,26 +84,26 @@ importers:
   apps/vs-agent:
     dependencies:
       '@credo-ts/anoncreds':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
       '@credo-ts/askar':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@openwallet-foundation/askar-shared@0.6.0)(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117)(typescript@5.7.2)
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@credo-ts/didcomm-media-sharing':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))
       '@credo-ts/node':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@credo-ts/webvh':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(typescript@5.7.2)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(typescript@5.7.2)
       '@hyperledger/anoncreds-nodejs':
         specifier: 0.4.1
         version: 0.4.1
@@ -120,8 +120,8 @@ importers:
         specifier: ^8.0.7
         version: 8.1.1(@nestjs/common@10.4.18(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@10.4.18)(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.1.14)
       '@openwallet-foundation/askar-nodejs':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: 0.8.0-alpha-20261124202117
+        version: 0.8.0-alpha-20261124202117
       '@verana-labs/verre':
         specifier: 0.4.2-dev.2
         version: 0.4.2-dev.2(web-streams-polyfill@3.3.3)
@@ -136,7 +136,7 @@ importers:
         version: link:../../packages/agent-sdk
       credo-ts-didweb-anoncreds:
         specifier: 0.0.2-alpha.5
-        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2))
+        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2))
       didwebvh-ts:
         specifier: ^2.8.0
         version: 2.8.0
@@ -171,7 +171,7 @@ importers:
     devDependencies:
       '@credo-ts/didcomm-user-profile':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))
       '@nestjs/cli':
         specifier: ^10.0.0
         version: 10.4.9
@@ -408,8 +408,8 @@ importers:
   examples/vt-flow-demo:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@verana-labs/vs-agent-sdk':
         specifier: workspace:*
         version: link:../../packages/agent-sdk
@@ -445,23 +445,23 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@credo-ts/anoncreds':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
       '@credo-ts/askar':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@openwallet-foundation/askar-shared@0.6.0)(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117)(typescript@5.8.3)
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/node':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/webvh':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(typescript@5.8.3)
       '@hyperledger/anoncreds-nodejs':
         specifier: 0.4.1
         version: 0.4.1
@@ -472,8 +472,8 @@ importers:
         specifier: ^8.0.7
         version: 8.1.1(@nestjs/common@10.4.18(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@10.4.18)(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)
       '@openwallet-foundation/askar-nodejs':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: 0.8.0-alpha-20261124202117
+        version: 0.8.0-alpha-20261124202117
       '@verana-labs/credo-ts-didcomm-vt-flow':
         specifier: workspace:*
         version: link:../vt-flow
@@ -506,7 +506,7 @@ importers:
         version: 0.11.0
       credo-ts-didweb-anoncreds:
         specifier: 0.0.2-alpha.5
-        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       didwebvh-ts:
         specifier: ^2.8.0
         version: 2.8.0
@@ -538,17 +538,17 @@ importers:
   packages/model:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm-reactions':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-receipts':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       class-transformer:
         specifier: 0.5.1
         version: 0.5.1
@@ -612,32 +612,32 @@ importers:
   packages/plugin-chat:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm-action-menu':
         specifier: 0.8.0
-        version: 0.8.0(patch_hash=qqiabwqac7ygr2vjt6n2tlgoau)(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.8.0(patch_hash=qqiabwqac7ygr2vjt6n2tlgoau)(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-calls':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-media-sharing':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-question-answer':
         specifier: 0.8.0
-        version: 0.8.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.8.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-reactions':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-receipts':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@credo-ts/didcomm-user-profile':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))
       '@nestjs/common':
         specifier: ^10.0.0
         version: 10.4.18(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -660,14 +660,14 @@ importers:
   packages/plugin-mrtd:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm-mrtd':
         specifier: 'catalog:'
-        version: 0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(typescript@5.8.3)
+        version: 0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(typescript@5.8.3)
       '@nestjs/common':
         specifier: ^10.0.0
         version: 10.4.18(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -693,11 +693,11 @@ importers:
   packages/plugin-openid4vc:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/openid4vc':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@nestjs/common':
         specifier: ^10.0.0
         version: 10.4.18(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -718,23 +718,23 @@ importers:
         version: 4.21.2
     devDependencies:
       '@credo-ts/askar':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(@openwallet-foundation/askar-shared@0.6.0)(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117)(typescript@5.8.3)
       '@credo-ts/node':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@openwallet-foundation/askar-nodejs':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: 0.8.0-alpha-20261124202117
+        version: 0.8.0-alpha-20261124202117
 
   packages/vt-flow:
     dependencies:
       '@credo-ts/core':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@credo-ts/didcomm':
-        specifier: 0.8.0-alpha-20261118113730
-        version: 0.8.0-alpha-20261118113730(typescript@5.8.3)
+        specifier: 0.8.0-pr-3356-20261127234538
+        version: 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer:
         specifier: 0.5.1
         version: 0.5.1
@@ -1029,28 +1029,28 @@ packages:
   '@cosmjs/utils@0.39.0':
     resolution: {integrity: sha512-h7fy7Tbcl9v8ABntp8+kqw2VmUus2HbnRJFyzTkM7byRktLtECHYNMsztwyl1rdHkzc8Nc2xs6K/56d7a+75aw==}
 
-  '@credo-ts/anoncreds@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-faqywTEqKV0RKCTh6uwLNjD7Pzt6HyS6EGjW1dHnJfx3XG0FWEM5HdTvdOELBhlMJMnCaTh8OF9+AIzY24wDkA==}
+  '@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-l6R8lK1tYV3DL3Fthznsg9SJj5Besy8fk6J22Tg9/IoNzyAHfTwyGwJSR83Hu0K9qi+/59B7Dr6eBJgH6g50Ag==}
     peerDependencies:
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
       '@hyperledger/anoncreds-shared': 0.4.1
     peerDependenciesMeta:
       '@credo-ts/didcomm':
         optional: true
 
-  '@credo-ts/askar@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-ZOnjurzaia4+IdCgV8uc+Ie+c5TgT9UnhAPqo/uMMxde3z71vx3QTwTeIwbRFYKw8Qm8AGdD7HwrLF5xImdWnQ==}
+  '@credo-ts/askar@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-4oBaOaQ7HIv349MZeSMFtE+Wyeod+ldsJIBVeyMy+gxEze2VebmTiqyKV00pqg9pU947kWEft1RzXSZGvT6lOA==}
     peerDependencies:
-      '@openwallet-foundation/askar-shared': ^0.4.3 || ^0.5.0 || ^0.6.0 || ^0.7.0
+      '@openwallet-foundation/askar-shared': 0.8.0-alpha-20261124202117
 
-  '@credo-ts/core@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-tR6IHmrdUA/8a7l0w8q96hLoYZ4iBebk2wGNw0HePiGorzxdiL+f2L0UE29lSuFBmnNuNZdnzR4HZ2RHb4bU3Q==}
+  '@credo-ts/core@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-RouajeTT/PhzUharqoNSlXDkS1y2sOVabQ9o6wXbv1ci8yuKrocz3LYOqdMpvNOv0N4JjdeFqNwF9B9WDwJQww==}
 
   '@credo-ts/didcomm-action-menu@0.8.0':
     resolution: {integrity: sha512-lOskKUcgEaJBNQlXyC/TkYbycEzSN5KZoJQ+q0MKImcVtzv0wpve1JZ0/ITOIYJ+BYbApWWAkaNSHDUOL6KNHw==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
       '@credo-ts/drizzle-storage': ^0.7.4
       drizzle-orm: ^0.44.6 || ^0.45.0
     peerDependenciesMeta:
@@ -1062,26 +1062,26 @@ packages:
   '@credo-ts/didcomm-calls@0.2.0':
     resolution: {integrity: sha512-EvnvRz9XXr+0dvQx++GIn0z8uR959guTPx/hWOAxK9NQMgeSJnkXQ5RenYYxL6I1mTv+5EA9IZxddw49dMVJYg==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
   '@credo-ts/didcomm-media-sharing@0.2.0':
     resolution: {integrity: sha512-qInVuc3tNYXKZSRbLyM/0GnscoZSEHvZg/LgFTcbugKd5LRw0pqkKyV+NVSsKtZFFSxZFtfyz+w670It8i9NJA==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
   '@credo-ts/didcomm-mrtd@0.2.0':
     resolution: {integrity: sha512-HZXu7qhZ22zCKs2o/LjbdPRVg3Tw7411+Ub0F0XAl73FyG5Qg9aMDk5tOQ0LtCOgnSccQftOOkqaVm7ySPuebA==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
   '@credo-ts/didcomm-question-answer@0.8.0':
     resolution: {integrity: sha512-oD5CUa6Yo+EMZ9AaEp7N6gGLYDFQFj2luLytSOnRG2eEO1XKoHB7H4o+cANyz0ouFKsFbfBwZn5rbGG0FJcfbw==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
       '@credo-ts/drizzle-storage': ^0.7.4
       drizzle-orm: ^0.44.6 || ^0.45.0
     peerDependenciesMeta:
@@ -1093,35 +1093,35 @@ packages:
   '@credo-ts/didcomm-reactions@0.2.0':
     resolution: {integrity: sha512-ZCLOP+b9xoRbKkVb2dOweMvqzMwQv1c9eyEPUl0AMWqa7O4T6fLTRM8Kbz6x/4grjTNam2Aslqyc7Gdyc94wMw==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
   '@credo-ts/didcomm-receipts@0.2.0':
     resolution: {integrity: sha512-y4TnLlq+2yzknsRjRvEhoJ/NPm0H1fwAZFL/extvsbKGqU2Sbd5090SpZIDye/sz+MgQfdKtI3AJRayTu4K4xw==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
   '@credo-ts/didcomm-user-profile@0.2.0':
     resolution: {integrity: sha512-WLYEGC8p1nAEe4ozbLo+LKDDrtOg3/FY5zPO4rmMMUGog5Vpkt6XWrF0TRrKaqtVjVzitbFmFZF0hmHnoGADZg==}
     peerDependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538
 
-  '@credo-ts/didcomm@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-fOFE3L2VWoWlRL43owW7VE6vQLfwRvOk4ho3BemL0ZfsVQ4tf1xCe2V+Cg0hfR98ynzp1b+LMbrafluMJoWJRg==}
+  '@credo-ts/didcomm@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-Q5N8RsdOzEKv242WjU94+DULA1iVuHsUpWesojNH/5xi6p6OmiUDDWPxLCeAIzoqGz8pyMgqg8tXEENP6nu+uQ==}
 
-  '@credo-ts/node@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-Igu1DWU4StXetoHG6DueUTZaGgh3JvH0vZTbt5jLnZVg6EH+G7AmRNNpALEiLpym+X2qX5fOP06i9iah7EjzDQ==}
+  '@credo-ts/node@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-YdURgsguf3IzsyhbEuAcAaM5TlfYv3fvMmqVzKAVL5D26fGlrI6Mo52zJP+UxUR1aD2nslXS5fJUecgb0AxNeg==}
     engines: {node: '>=22'}
 
-  '@credo-ts/openid4vc@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-cMt6RcN1IbdqjZD3zkRN3zsAZwPmmnDbGsZoUmUnticUCB55QNZmWgE4yZbzBvMiV0bzudRWDMX8iQHQj3MhJg==}
+  '@credo-ts/openid4vc@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-sPwRMN6kPtFQSN3vOK3f0FGv+be6pNdykObQxruJpaesKhzATWWea6i0Mjf5xfKkmZoLGVgCm/pnMqba4yYEEw==}
 
-  '@credo-ts/webvh@0.8.0-alpha-20261118113730':
-    resolution: {integrity: sha512-sao9/AS9PnKnG8fEQs61Zmliijf+rQRwFSww238jYjywVGHKbm10qpcgmZPWF85ilKQGxdNWSMBFLX26FKO21A==}
+  '@credo-ts/webvh@0.8.0-pr-3356-20261127234538':
+    resolution: {integrity: sha512-3ZgGLqOx+zrZdvMNGqxii1nCELKoNhJZ3vJCJ7+JSDpgZAaEZZJvPecNw9DPflpZfM6WHvxBlHz4T//S5B0BDw==}
     peerDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538
     peerDependenciesMeta:
       '@credo-ts/anoncreds':
         optional: true
@@ -1531,6 +1531,106 @@ packages:
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
 
+  '@koromix/koffi-android-arm64@3.3.8':
+    resolution: {integrity: sha512-Y0lt2JexRGXlg1PxFuegfi5p6bIcLMj7Mig0WapZRKEM3Yv2L9J3Ej4XHPYMsB0TRNttBRHiliaJOH6EedEIXg==}
+    cpu: [arm64]
+    os: [android]
+
+  '@koromix/koffi-android-x64@3.3.8':
+    resolution: {integrity: sha512-ZOwUZJoQ7Xd0rRF85Qc5XyIBjZPKGNLNgoTFakWdxn55AoZ6zdGEYvOXQMIN8JLjQ6qYUiQMtlFlusddZr+pjA==}
+    cpu: [x64]
+    os: [android]
+
+  '@koromix/koffi-darwin-arm64@3.3.8':
+    resolution: {integrity: sha512-7tzlnYSePCQW66iEIi+wgN9HgTiF431KL9wIDhH9b+32KOYZXBdA+JyDgRVi2E5AIyJ1hdkQFNg7YCAOft2mKw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@koromix/koffi-darwin-x64@3.3.8':
+    resolution: {integrity: sha512-Pw1EsCT9Yov4Szo4joLhABbQfqNgYhwfkhWZiIbEZ2b3sGyv9Yj2N0p00jOpdTfQ+u9QFFi8XhNivJbBTqMTPA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@koromix/koffi-freebsd-arm64@3.3.8':
+    resolution: {integrity: sha512-bpkvHfxUn5EqaHQO9k42lqO8+5t9aF8McgJyOsXx+vd/xicA0Zc0vP2kz0MjQu760ZdsR3WI4VFiNh2xHRP6Lw==}
+    cpu: [arm64]
+    os: [freebsd]
+
+  '@koromix/koffi-freebsd-ia32@3.3.8':
+    resolution: {integrity: sha512-h2WI3Ofb+TioTqWDTMXPgtZ2LAghY2CPwZwMM3mZeGAzKygo9RxZ4PRGq8bvrdvinR4VN9ZK+H48m9GV3/u3mQ==}
+    cpu: [ia32]
+    os: [freebsd]
+
+  '@koromix/koffi-freebsd-x64@3.3.8':
+    resolution: {integrity: sha512-Z1VAr2CfWaHYfqJ1UlbZBH2IcPqZHilBSCgSqDmVhmyN/tSz5kSjaRfxcBGloJted3CCvsNFg8lOJiKkPiAUNQ==}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@koromix/koffi-linux-arm64@3.3.8':
+    resolution: {integrity: sha512-7yknlwsy7X76+Qy7leuI+RTQfYHX1W8Uv+CFpyiMsdLnpaSCpNJDIpCr6/qnQzpLx93mRncB+VBBD2PB/IMX8g==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@koromix/koffi-linux-arm@3.3.8':
+    resolution: {integrity: sha512-9c9IfIz5sFpzbuwV2HomSBWOakpbd9tJ3FChmE556KdPzw9iXrJoMT5JyzPnUe10Soag2NK6SMKrDafOsR6J2A==}
+    cpu: [arm]
+    os: [linux]
+
+  '@koromix/koffi-linux-ia32@3.3.8':
+    resolution: {integrity: sha512-/AqDOcvQzeSDnwDsdqfJP2LjBgCX6CJZwSuYJc+YZCFFtUvsIDq9sRfSvyDy6xTC3HTkJKaT1SrrlE6Ji1aZCA==}
+    cpu: [ia32]
+    os: [linux]
+
+  '@koromix/koffi-linux-loong64@3.3.8':
+    resolution: {integrity: sha512-XgqxynMlKdcPZ5Hu0EyhFqfvEMcqm1RzLj8vbhRTtwV/GhrAMoToExzcF5uHXqiVL/EsWE1V/BmdrCfjlUsqtA==}
+    cpu: [loong64]
+    os: [linux]
+
+  '@koromix/koffi-linux-ppc64@3.3.8':
+    resolution: {integrity: sha512-nzoG1pIu00cdwbMmQ+U4Tr1Xaej1L/XP39wG0nQMviDf/7tlZeM8i/yD1ggNHeSYao/CHcaJr0eW5IjmkfO10Q==}
+    cpu: [ppc64]
+    os: [linux]
+
+  '@koromix/koffi-linux-riscv64@3.3.8':
+    resolution: {integrity: sha512-i6CtjaydMXmhvUPz5gCCodgCBCQOA27Cs0mCTcodHzaJCmICqlmGr0y7ManHIeqTxzrDNIJERa0BFNBpoPpe4A==}
+    cpu: [riscv64]
+    os: [linux]
+
+  '@koromix/koffi-linux-x64@3.3.8':
+    resolution: {integrity: sha512-0KyTCxjxzjdwCxTA8HdEFCLeJLZPQdOqpJQVvf2KJA8izmnDlM/g2NZd6jNJ4lwvuU8+R6fN7zW0OrwSM6pHzA==}
+    cpu: [x64]
+    os: [linux]
+
+  '@koromix/koffi-openbsd-arm64@3.3.8':
+    resolution: {integrity: sha512-HY1pfpsHrHL248y3TRg0FAa8MlSLuVMABkkieiKINqNvIWWvuMekZO/zQM+BtmgFQHXO+t/Hd0W55fzH/U2EYA==}
+    cpu: [arm64]
+    os: [openbsd]
+
+  '@koromix/koffi-openbsd-ia32@3.3.8':
+    resolution: {integrity: sha512-745gBEJnFhO9N7mnRVRkd2NQnQGbBUKkEUsJcm2Di5KBkkTyfjf2BQSvzegJE+ab6gLnQ57ZEA0UwBBdS0MlrA==}
+    cpu: [ia32]
+    os: [openbsd]
+
+  '@koromix/koffi-openbsd-x64@3.3.8':
+    resolution: {integrity: sha512-bwcuk5PquAQGgR1DYAVrZwInSEeKuq0RXFylejAs5kQCJCBoyUOipkAJj4q4HYdOtCCxwqdrMm/+XwXrwtf3ZQ==}
+    cpu: [x64]
+    os: [openbsd]
+
+  '@koromix/koffi-win32-arm64@3.3.8':
+    resolution: {integrity: sha512-f43sCr9lxFIvkOEE0Br+Qr5+KH2XqRm/EAQgAflYprIsjCz4eBTPVwEjbuymyN/6iDEKyO7EDz/7xQgNiyvIyA==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@koromix/koffi-win32-ia32@3.3.8':
+    resolution: {integrity: sha512-aBozU1HP1mWzanVAoo2fkJBLJsEVVs2b3/FbtqbotrgDFsBt8r71LNX+mKX7d4YASXMIAsUPG3iXBpNtk7+Y8Q==}
+    cpu: [ia32]
+    os: [win32]
+
+  '@koromix/koffi-win32-x64@3.3.8':
+    resolution: {integrity: sha512-Ef9XpIn/AfnZWMI1lvA6IOjCsTVRlako+BXosp4cRaLZZXkgjwiBVqYXXhqZix1G8e+27UAv97XBTmDEyfS7jA==}
+    cpu: [x64]
+    os: [win32]
+
   '@kwsites/file-exists@1.1.1':
     resolution: {integrity: sha512-m9/5YGR18lIwxSFDwfE3oA7bWuq9kdau6ugN4H2rJeyhFQZcG9AgSHkQtSD15a8WvTgfz9aikZMrKPHvbpqFiw==}
 
@@ -1731,12 +1831,12 @@ packages:
   '@openid4vc/utils@0.9.2':
     resolution: {integrity: sha512-5vnpEPUtmJrTGsJnyG1fS4nixGqI347ZRZbGaf2Nb1Q45Xr34oBev3m3bcuY4QFNgQZcmiMt0v9DSUYln8X9ng==}
 
-  '@openwallet-foundation/askar-nodejs@0.6.0':
-    resolution: {integrity: sha512-PNIftXrE64oxjPaq4c8QEZCuhf21jpeMqjwPwDPZsfUnx1DlVIWYQQIJI2ZPAaXl2EUs6ldNqrwHMjVUC4xW+Q==}
-    engines: {node: '>= 18'}
+  '@openwallet-foundation/askar-nodejs@0.8.0-alpha-20261124202117':
+    resolution: {integrity: sha512-b8anPczs8ZWJ1+zr+pmmj1gsJsF0vQg2H+AgK03jObb32VR0d8E1KNbBs4vA0E/O2jMRdBBGfqcRjsaeCumsLg==}
+    engines: {node: '>= 22.12'}
 
-  '@openwallet-foundation/askar-shared@0.6.0':
-    resolution: {integrity: sha512-O9aaQCZ2BkQ5Z8jqshhqhxbS/rT2nTfN90iW32WKQEh9YUwWERFQcnqKR+XszGhV95jqwZagcwhDb72hFH3VaQ==}
+  '@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117':
+    resolution: {integrity: sha512-9Oa5Lc/FjHKmgZg9XA5yzouPiwxF8jqzPwTQvkJ1JzbHdNkO1GegFLBPDBWeUdZXxApR3YrqWFqGCORpyd73uw==}
 
   '@owf/cose@0.7.0':
     resolution: {integrity: sha512-A4KV1KUo+/k+WMpmIH8t2a/7cG/yWa9ErtK3HrYZWUcqCmHpIjSD/itzoKDySnHepsBA5W9Wxk+XHoQmLlJs6Q==}
@@ -2087,8 +2187,8 @@ packages:
   '@stablelib/binary@2.0.1':
     resolution: {integrity: sha512-U9iAO8lXgEDONsA0zPPSgcf3HUBNAqHiJmSHgZz62OvC3Hi2Bhc5kTnQ3S1/L+sthDTHtCMhcEiklmIly6uQ3w==}
 
-  '@stablelib/ed25519@2.0.2':
-    resolution: {integrity: sha512-d/lJ5sgzhtmpMIbKFWfev+i6WebBdIzzBpMzXtZdvUijoksjXosYFNqytoMj7cRshNj+/XTLYnnVMdZfd+penw==}
+  '@stablelib/ed25519@2.1.1':
+    resolution: {integrity: sha512-A4VE8ylbvQANsl0M2HaS5LD7il0orXuqRzkky3lijJ+efcU9b+GrllOzQt/sxsJZz7IbeRzh4DSzEs9FtNSX2g==}
 
   '@stablelib/hash@2.0.0':
     resolution: {integrity: sha512-u3WPSqGido8lwJuMcrBgM5K54LrPGhkWAdtsyccf7dGsLixAZUds77zOAbu7bvKPwQlmoByH0txBi5rTmEKuHg==}
@@ -2099,8 +2199,8 @@ packages:
   '@stablelib/random@2.0.1':
     resolution: {integrity: sha512-W6GAtXEEs7r+dSbuBsvoFmlyL3gLxle41tQkjKu17dDWtDdjhVUbtRfRCQcCUeczwkgjQxMPopgwYEvxXtHXGw==}
 
-  '@stablelib/sha512@2.0.1':
-    resolution: {integrity: sha512-DUNe5cbnoH3sSIN+MG04RvTCLXtkbyy/SnQxiNO+GgF/KSXkkUSlF6mUVvCUdZBZ2X3NgogR+tAvaRSn8wxnLw==}
+  '@stablelib/sha512@2.0.2':
+    resolution: {integrity: sha512-GXsvhU3Q0EA+aXEy1f/misPZVOrgJQeKBaI9x7sp9ipjyv1zZpRrjh1hmHnfzsqFKI01SF3Ojh6JBdxbQYHc+A==}
 
   '@stablelib/wipe@2.0.1':
     resolution: {integrity: sha512-1eU2K9EgOcV4qc9jcP6G72xxZxEm5PfeI5H55l08W95b4oRJaqhmlWRc4xZAm6IVSKhVNxMi66V67hCzzuMTAg==}
@@ -2907,8 +3007,8 @@ packages:
   credo-ts-didweb-anoncreds@0.0.2-alpha.5:
     resolution: {integrity: sha512-D+WpN6Tp4CHe81OyxJsnake0e42xUDDTaqFiCsN9Ppav7oLYs8RuToeh4uwzwa2LnThbdd7XGRjLRA9sv8YB3g==}
     peerDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730
-      '@credo-ts/core': 0.8.0-alpha-20261118113730
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538
 
   cross-fetch@4.1.0:
     resolution: {integrity: sha512-uKm5PU+MHTootlWEY+mZ4vvXoCn4fLQxT9dSc1sXVMSFkINTJVN8cAQROpwcKm8bJ/c7rgZVIBWzH5T78sNZZw==}
@@ -3620,6 +3720,9 @@ packages:
 
   koffi@2.15.6:
     resolution: {integrity: sha512-WQBpM5uo74UQ17UpsFN+PUOrQQg4/nYdey4SGVluQun2drYYfePziLLWdSmFb4wSdWlJC1aimXQnjhPCheRKuw==}
+
+  koffi@3.3.8:
+    resolution: {integrity: sha512-CTDlV3BDh8LFyCgv9vamD+5eu49HQ5wBetAJ9wxERAoAy6rfodahgo28tqhz010l2OGcZvrnBC6MOTyQUt4EIQ==}
 
   ky-universal@0.11.0:
     resolution: {integrity: sha512-65KyweaWvk+uKKkCrfAf+xqN2/epw1IJDtlyCPxYffFCMR8u1sp2U65NtWpnozYfZxQ6IUzIlvUcw+hQ82U2Xw==}
@@ -4652,6 +4755,10 @@ packages:
     engines: {node: '>=18'}
     deprecated: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
+  tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
+    engines: {node: '>=18'}
+
   teex@1.0.1:
     resolution: {integrity: sha512-eYE6iEI62Ni1H8oIa7KlDU6uQBtqr4Eajni3wX7rpfXD8ysFx8z0+dri+KWEPWpBsxXfxu58x/0jvTVT1ekOSg==}
 
@@ -5575,10 +5682,10 @@ snapshots:
 
   '@cosmjs/utils@0.39.0': {}
 
-  '@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)':
+  '@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)':
     dependencies:
       '@astronautlabs/jsonpath': 1.1.2
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@hyperledger/anoncreds-shared': 0.4.1
       '@sphereon/pex-models': 2.3.2
       class-transformer: 0.5.1
@@ -5586,15 +5693,15 @@ snapshots:
       reflect-metadata: 0.2.2
       zod: 4.6.7
     optionalDependencies:
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  '@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)':
+  '@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)':
     dependencies:
       '@astronautlabs/jsonpath': 1.1.2
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@hyperledger/anoncreds-shared': 0.4.1
       '@sphereon/pex-models': 2.3.2
       class-transformer: 0.5.1
@@ -5602,16 +5709,16 @@ snapshots:
       reflect-metadata: 0.2.2
       zod: 4.6.7
     optionalDependencies:
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  '@credo-ts/askar@0.8.0-alpha-20261118113730(@openwallet-foundation/askar-shared@0.6.0)(typescript@5.7.2)':
+  '@credo-ts/askar@0.8.0-pr-3356-20261127234538(@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117)(typescript@5.7.2)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@noble/curves': 2.4.0
-      '@openwallet-foundation/askar-shared': 0.6.0
+      '@openwallet-foundation/askar-shared': 0.8.0-alpha-20261124202117
       '@panva/hpke-noble': 1.1.8(hpke@1.1.8)
       class-transformer: 0.5.1
       class-validator: 0.14.3
@@ -5622,11 +5729,11 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/askar@0.8.0-alpha-20261118113730(@openwallet-foundation/askar-shared@0.6.0)(typescript@5.8.3)':
+  '@credo-ts/askar@0.8.0-pr-3356-20261127234538(@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117)(typescript@5.8.3)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@noble/curves': 2.4.0
-      '@openwallet-foundation/askar-shared': 0.6.0
+      '@openwallet-foundation/askar-shared': 0.8.0-alpha-20261124202117
       '@panva/hpke-noble': 1.1.8(hpke@1.1.8)
       class-transformer: 0.5.1
       class-validator: 0.14.3
@@ -5637,7 +5744,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2)':
+  '@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2)':
     dependencies:
       '@animo-id/pex': 6.1.1
       '@astronautlabs/jsonpath': 1.1.2
@@ -5657,7 +5764,7 @@ snapshots:
       '@sd-jwt/sd-jwt-vc': 0.24.3
       '@sphereon/pex-models': 2.3.2
       '@sphereon/ssi-types': 0.40.1(typescript@5.7.2)
-      '@stablelib/ed25519': 2.0.2
+      '@stablelib/ed25519': 2.1.1
       '@types/events': 3.0.3
       '@types/ws': 8.18.2
       '@verifiables/request-converter': 0.2.0(dcql@4.0.1(typescript@5.7.2))
@@ -5682,7 +5789,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3)':
+  '@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3)':
     dependencies:
       '@animo-id/pex': 6.1.1
       '@astronautlabs/jsonpath': 1.1.2
@@ -5702,7 +5809,7 @@ snapshots:
       '@sd-jwt/sd-jwt-vc': 0.24.3
       '@sphereon/pex-models': 2.3.2
       '@sphereon/ssi-types': 0.40.1(typescript@5.8.3)
-      '@stablelib/ed25519': 2.0.2
+      '@stablelib/ed25519': 2.1.1
       '@types/events': 3.0.3
       '@types/ws': 8.18.2
       '@verifiables/request-converter': 0.2.0(dcql@4.0.1(typescript@5.8.3))
@@ -5727,38 +5834,27 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/didcomm-action-menu@0.8.0(patch_hash=qqiabwqac7ygr2vjt6n2tlgoau)(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-action-menu@0.8.0(patch_hash=qqiabwqac7ygr2vjt6n2tlgoau)(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       rxjs: 7.8.2
       zod: 4.6.7
 
-  '@credo-ts/didcomm-calls@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-calls@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       tsyringe: 4.8.0
 
-  '@credo-ts/didcomm-media-sharing@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))':
+  '@credo-ts/didcomm-media-sharing@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.7.2)
-      class-transformer: 0.5.1
-      class-validator: 0.14.3
-      reflect-metadata: 0.1.14
-      rxjs: 7.8.2
-      tsyringe: 4.8.0
-      uuid: 9.0.1
-
-  '@credo-ts/didcomm-media-sharing@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
-    dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       reflect-metadata: 0.1.14
@@ -5766,10 +5862,21 @@ snapshots:
       tsyringe: 4.8.0
       uuid: 9.0.1
 
-  '@credo-ts/didcomm-mrtd@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(typescript@5.8.3)':
+  '@credo-ts/didcomm-media-sharing@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      class-transformer: 0.5.1
+      class-validator: 0.14.3
+      reflect-metadata: 0.1.14
+      rxjs: 7.8.2
+      tsyringe: 4.8.0
+      uuid: 9.0.1
+
+  '@credo-ts/didcomm-mrtd@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(typescript@5.8.3)':
+    dependencies:
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@li0ard/tsemrtd': 0.3.4(typescript@5.8.3)
       '@peculiar/asn1-x509': 2.11.0
       '@peculiar/x509': 1.14.3
@@ -5786,29 +5893,29 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@credo-ts/didcomm-question-answer@0.8.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-question-answer@0.8.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       rxjs: 7.8.2
       zod: 4.6.7
 
-  '@credo-ts/didcomm-reactions@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-reactions@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       reflect-metadata: 0.1.14
       rxjs: 7.8.2
       uuid: 9.0.1
 
-  '@credo-ts/didcomm-receipts@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-receipts@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       reflect-metadata: 0.1.14
@@ -5816,30 +5923,30 @@ snapshots:
       tsyringe: 4.8.0
       uuid: 9.0.1
 
-  '@credo-ts/didcomm-user-profile@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))':
+  '@credo-ts/didcomm-user-profile@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       reflect-metadata: 0.1.14
       rxjs: 7.8.2
       tsyringe: 4.8.0
 
-  '@credo-ts/didcomm-user-profile@0.2.0(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))':
+  '@credo-ts/didcomm-user-profile@0.2.0(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       reflect-metadata: 0.1.14
       rxjs: 7.8.2
       tsyringe: 4.8.0
 
-  '@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2)':
+  '@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
-      '@stablelib/ed25519': 2.0.2
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
+      '@stablelib/ed25519': 2.1.1
       class-transformer: 0.5.1
       class-validator: 0.14.3
       luxon: 3.7.2
@@ -5850,10 +5957,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3)':
+  '@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@stablelib/ed25519': 2.0.2
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@stablelib/ed25519': 2.1.1
       class-transformer: 0.5.1
       class-validator: 0.14.3
       luxon: 3.7.2
@@ -5864,10 +5971,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/node@0.8.0-alpha-20261118113730(typescript@5.7.2)':
+  '@credo-ts/node@0.8.0-pr-3356-20261127234538(typescript@5.7.2)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       '@types/express': 5.0.6
       '@types/node': 22.19.0
       '@types/ws': 8.18.2
@@ -5881,10 +5988,10 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@credo-ts/node@0.8.0-alpha-20261118113730(typescript@5.8.3)':
+  '@credo-ts/node@0.8.0-pr-3356-20261127234538(typescript@5.8.3)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
-      '@credo-ts/didcomm': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
+      '@credo-ts/didcomm': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@types/express': 5.0.6
       '@types/node': 22.19.0
       '@types/ws': 8.18.2
@@ -5898,9 +6005,9 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@credo-ts/openid4vc@0.8.0-alpha-20261118113730(typescript@5.8.3)':
+  '@credo-ts/openid4vc@0.8.0-pr-3356-20261127234538(typescript@5.8.3)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       '@openid4vc/oauth2': 0.9.2
       '@openid4vc/openid4vci': 0.9.2
       '@openid4vc/openid4vp': 0.9.2
@@ -5914,30 +6021,30 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/webvh@0.8.0-alpha-20261118113730(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(typescript@5.7.2)':
+  '@credo-ts/webvh@0.8.0-pr-3356-20261127234538(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(typescript@5.7.2)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       didwebvh-ts: 2.8.0
       json-canonicalize: 3.0.1
       tsyringe: 4.8.0
     optionalDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  '@credo-ts/webvh@0.8.0-alpha-20261118113730(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(typescript@5.8.3)':
+  '@credo-ts/webvh@0.8.0-pr-3356-20261127234538(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(typescript@5.8.3)':
     dependencies:
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       class-transformer: 0.5.1
       class-validator: 0.14.3
       didwebvh-ts: 2.8.0
       json-canonicalize: 3.0.1
       tsyringe: 4.8.0
     optionalDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -6219,6 +6326,66 @@ snapshots:
       '@js-joda/core': 5.6.3
 
   '@js-sdsl/ordered-map@4.4.2': {}
+
+  '@koromix/koffi-android-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-android-x64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-darwin-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-darwin-x64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-freebsd-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-freebsd-ia32@3.3.8':
+    optional: true
+
+  '@koromix/koffi-freebsd-x64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-arm@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-ia32@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-loong64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-ppc64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-riscv64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-linux-x64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-openbsd-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-openbsd-ia32@3.3.8':
+    optional: true
+
+  '@koromix/koffi-openbsd-x64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-win32-arm64@3.3.8':
+    optional: true
+
+  '@koromix/koffi-win32-ia32@3.3.8':
+    optional: true
+
+  '@koromix/koffi-win32-x64@3.3.8':
+    optional: true
 
   '@kwsites/file-exists@1.1.1':
     dependencies:
@@ -6584,15 +6751,15 @@ snapshots:
       zod: 4.6.7
       zod-validation-error: 5.0.0(zod@4.6.7)
 
-  '@openwallet-foundation/askar-nodejs@0.6.0':
+  '@openwallet-foundation/askar-nodejs@0.8.0-alpha-20261124202117':
     dependencies:
-      '@openwallet-foundation/askar-shared': 0.6.0
-      koffi: 2.15.6
+      '@openwallet-foundation/askar-shared': 0.8.0-alpha-20261124202117
+      koffi: 3.3.8
 
-  '@openwallet-foundation/askar-shared@0.6.0':
+  '@openwallet-foundation/askar-shared@0.8.0-alpha-20261124202117':
     dependencies:
       buffer: 6.0.3
-      tar: 7.5.2
+      tar: 7.5.24
 
   '@owf/cose@0.7.0':
     dependencies:
@@ -7020,10 +7187,10 @@ snapshots:
     dependencies:
       '@stablelib/int': 2.0.1
 
-  '@stablelib/ed25519@2.0.2':
+  '@stablelib/ed25519@2.1.1':
     dependencies:
       '@stablelib/random': 2.0.1
-      '@stablelib/sha512': 2.0.1
+      '@stablelib/sha512': 2.0.2
       '@stablelib/wipe': 2.0.1
 
   '@stablelib/hash@2.0.0': {}
@@ -7035,7 +7202,7 @@ snapshots:
       '@stablelib/binary': 2.0.1
       '@stablelib/wipe': 2.0.1
 
-  '@stablelib/sha512@2.0.1':
+  '@stablelib/sha512@2.0.2':
     dependencies:
       '@stablelib/binary': 2.0.1
       '@stablelib/hash': 2.0.0
@@ -7967,17 +8134,17 @@ snapshots:
 
   create-require@1.1.1: {}
 
-  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.7.2)):
+  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2))(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.7.2)):
     dependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.7.2)
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.7.2)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.7.2)
       canonicalize: 2.1.0
       query-string: 9.3.1
 
-  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261118113730(typescript@5.8.3)):
+  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3))(@credo-ts/core@0.8.0-pr-3356-20261127234538(typescript@5.8.3)):
     dependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261118113730(@credo-ts/didcomm@0.8.0-alpha-20261118113730(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
-      '@credo-ts/core': 0.8.0-alpha-20261118113730(typescript@5.8.3)
+      '@credo-ts/anoncreds': 0.8.0-pr-3356-20261127234538(@credo-ts/didcomm@0.8.0-pr-3356-20261127234538(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.4.1)(typescript@5.8.3)
+      '@credo-ts/core': 0.8.0-pr-3356-20261127234538(typescript@5.8.3)
       canonicalize: 2.1.0
       query-string: 9.3.1
 
@@ -8474,7 +8641,7 @@ snapshots:
       '@paralleldrive/cuid2': 2.2.2
       dezalgo: 1.0.4
       once: 1.4.0
-      qs: 6.14.0
+      qs: 6.16.1
 
   forwarded@0.2.0: {}
 
@@ -8810,6 +8977,29 @@ snapshots:
   jwt-decode@4.0.0: {}
 
   koffi@2.15.6: {}
+
+  koffi@3.3.8:
+    optionalDependencies:
+      '@koromix/koffi-android-arm64': 3.3.8
+      '@koromix/koffi-android-x64': 3.3.8
+      '@koromix/koffi-darwin-arm64': 3.3.8
+      '@koromix/koffi-darwin-x64': 3.3.8
+      '@koromix/koffi-freebsd-arm64': 3.3.8
+      '@koromix/koffi-freebsd-ia32': 3.3.8
+      '@koromix/koffi-freebsd-x64': 3.3.8
+      '@koromix/koffi-linux-arm': 3.3.8
+      '@koromix/koffi-linux-arm64': 3.3.8
+      '@koromix/koffi-linux-ia32': 3.3.8
+      '@koromix/koffi-linux-loong64': 3.3.8
+      '@koromix/koffi-linux-ppc64': 3.3.8
+      '@koromix/koffi-linux-riscv64': 3.3.8
+      '@koromix/koffi-linux-x64': 3.3.8
+      '@koromix/koffi-openbsd-arm64': 3.3.8
+      '@koromix/koffi-openbsd-ia32': 3.3.8
+      '@koromix/koffi-openbsd-x64': 3.3.8
+      '@koromix/koffi-win32-arm64': 3.3.8
+      '@koromix/koffi-win32-ia32': 3.3.8
+      '@koromix/koffi-win32-x64': 3.3.8
 
   ky-universal@0.11.0(ky@0.33.3)(web-streams-polyfill@3.3.3):
     dependencies:
@@ -9873,6 +10063,14 @@ snapshots:
       - react-native-b4a
 
   tar@7.5.2:
+    dependencies:
+      '@isaacs/fs-minipass': 4.0.1
+      chownr: 3.0.0
+      minipass: 7.1.3
+      minizlib: 3.1.0
+      yallist: 5.0.0
+
+  tar@7.5.24:
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
       chownr: 3.0.0

@@ -272,12 +272,16 @@ export function generateDigestSRI(content: string): string {
   return digestOfBytes(content)
 }
 
-export function getVerificationMethodId(logger: Logger, didRecord: DidRecord): string {
+export function getVerificationMethodId(
+  logger: Logger,
+  didRecord: DidRecord,
+  cryptosuite: string = DEFAULT_DATA_INTEGRITY_CRYPTOSUITE,
+): string {
   try {
     const verificationMethodId =
-      didRecord.didDocument && findSigningVerificationMethodId(didRecord.didDocument)
+      didRecord.didDocument && findSigningVerificationMethodId(didRecord.didDocument, cryptosuite)
     if (!verificationMethodId) {
-      throw new Error('Cannot find a suitable Ed25519 verification method in DID Document')
+      throw new Error(`Cannot find a suitable verification method for ${cryptosuite} in DID Document`)
     }
     return verificationMethodId
   } catch (error) {

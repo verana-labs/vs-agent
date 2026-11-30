@@ -46,7 +46,7 @@
     "@hyperledger/anoncreds-nodejs": "^0.4.1",
     "@nestjs/common": "^10.0.0",
     "@nestjs/swagger": "^8.0.7",
-    "@openwallet-foundation/askar-nodejs": "^0.6.0",
+    "@openwallet-foundation/askar-nodejs": "0.8.0-alpha-20261124202117",
     "@verana-labs/credo-ts-didcomm-vt-flow": "workspace:*",
     "@verana-labs/verana-types": "0.10.2",
     "@verana-labs/verre": "0.4.2-dev.2",
