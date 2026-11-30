@@ -5603,6 +5603,11 @@
             "type": "string",
             "description": "Connection to send the request on",
             "example": "conn-1234-5678"
+          },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Thread this request is a step of, sent as the parent thread (`pthid`) of the request. A controller that asks for the MRZ as part of an enclosing exchange names that exchange here, so that the peer can tell which flow the request belongs to.",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
           }
         },
         "required": [

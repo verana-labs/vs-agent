@@ -294,6 +294,8 @@ export interface SendQuestionBody {
 
 export interface RequestMrzBody {
   connectionId: string
+  /** Thread this request is a step of, sent as the parent thread (`pthid`) of the request. */
+  parentThreadId?: string
 }
 
 export interface RequestEmrtdDataBody {
