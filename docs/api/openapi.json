@@ -454,6 +454,15 @@
             }
           },
           {
+            "name": "parentThreadId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by the identifier of the parent thread",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "role",
             "required": false,
             "in": "query",
@@ -811,7 +820,7 @@
         ]
       },
       "delete": {
-        "description": "Terminates the DIDComm connection: notifies the other party and deletes the connection record.",
+        "description": "Deletes the connection record. Unless `notify` is false, the agent first tells the peer that the connection ends (a hangup).",
         "operationId": "V2DidcommConnectionsController_deleteConnection_v2",
         "parameters": [
           {
@@ -822,6 +831,16 @@
             "schema": {
               "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
               "type": "string"
+            }
+          },
+          {
+            "name": "notify",
+            "required": false,
+            "in": "query",
+            "description": "Whether to tell the peer that the connection ends (a hangup) before the record is deleted. False drops a record silently, for example a stale connection whose peer is gone.",
+            "schema": {
+              "default": true,
+              "type": "boolean"
             }
           }
         ],
@@ -834,6 +853,43 @@
           }
         },
         "summary": "Delete a connection",
+        "tags": [
+          "v2/didcomm"
+        ]
+      }
+    },
+    "/v2/didcomm/connections/{connectionId}/terminate": {
+      "post": {
+        "description": "Ends the DIDComm relationship and keeps the record: tells the peer that the connection ends (a hangup) and marks the record `abandoned`, so that its history stays readable and no further message is sent on it. Delete the connection to drop the record as well.",
+        "operationId": "V2DidcommConnectionsController_terminateConnection_v2",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "description": "UUID of the connection to terminate",
+            "schema": {
+              "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The terminated connection record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRecordDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection with the given id"
+          }
+        },
+        "summary": "Terminate a connection",
         "tags": [
           "v2/didcomm"
         ]
@@ -1116,6 +1172,15 @@
             "required": false,
             "in": "query",
             "description": "Filter by DIDComm thread identifier",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parentThreadId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by the identifier of the parent thread",
             "schema": {
               "type": "string"
             }
@@ -3798,6 +3863,11 @@
             "description": "An established connection to send the request on. The agent creates an Out-of-Band invitation when the caller omits it.",
             "example": "conn-1234-5678"
           },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Thread this request is a step of, sent as the parent thread (`pthid`) of the request message. A peer that runs several exchanges inside one enclosing protocol thread uses it to tell which thread the request belongs to. The agent accepts it with a `connectionId` only: a request carried by an invitation has the invitation as its parent thread.",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
+          },
           "requireNonRevocation": {
             "type": "boolean",
             "description": "Ask the holder for a non-revocation proof at verification time",
@@ -4032,6 +4102,11 @@
             "description": "DIDComm thread identifier",
             "example": "thread-8765-4321"
           },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Identifier of the parent thread (`pthid`), when the request names one",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
+          },
           "errorMessage": {
             "type": "string",
             "description": "Error message on the exchange. The agent sets it when the exchange stops. The agent also sets it when it declines an exchange and the peer gets no problem report."
@@ -4112,7 +4187,7 @@
               "abandoned",
               "completed"
             ],
-            "description": "Current state of the DID exchange"
+            "description": "Current state of the DID exchange. `abandoned` also marks a connection that the peer hung up; the change is reported on `didcomm.connections.state-updated` like any other."
           },
           "role": {
             "type": "string",
@@ -4287,6 +4362,11 @@
             "description": "An established connection to send the offer on. The agent creates an Out-of-Band invitation when the caller omits it.",
             "example": "conn-1234-5678"
           },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Thread this offer is a step of, sent as the parent thread (`pthid`) of the offer message. A peer that runs several exchanges inside one enclosing protocol thread uses it to tell which thread the offer belongs to. The agent accepts it with a `connectionId` only: an offer carried by an invitation has the invitation as its parent thread.",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
+          },
           "autoAccept": {
             "type": "boolean",
             "description": "Complete the issuer steps without a call: the agent issues the credential on `request-received`, with no `acceptCredentialRequest` call.",
@@ -4370,6 +4450,11 @@
             "type": "string",
             "description": "DIDComm thread identifier",
             "example": "thread-8765-4321"
+          },
+          "parentThreadId": {
+            "type": "string",
+            "description": "Identifier of the parent thread (`pthid`), when the offer names one",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
           },
           "connectionId": {
             "type": "string",
@@ -5207,9 +5292,10 @@
             "type": "string",
             "description": "Text that describes the share"
           },
-          "threadId": {
+          "parentThreadId": {
             "type": "string",
-            "description": "Thread of the request-media message this share answers"
+            "description": "DIDComm message id of the request-media message that this share answers, sent as the parent thread (`pthid`) of the share (`threadId` of the `didcomm.media-sharing.request-media-received` event).",
+            "example": "b2c3d4e5-6789-01ab-cdef-234567890abc"
           },
           "items": {
             "description": "The items to share",
