@@ -3,7 +3,6 @@ import type { BaseLogger } from '@credo-ts/core'
 import type { DidCommConnectionRecord, DidCommFeatureQueryOptions } from '@credo-ts/didcomm'
 
 import {
-  DidCommConnectionDidRotatedEvent,
   DidCommConnectionEventTypes,
   DidCommConnectionRepository,
   DidCommConnectionStateChangedEvent,
@@ -14,17 +13,9 @@ import {
   DidCommOutOfBandEventTypes,
   DidCommOutOfBandRole,
 } from '@credo-ts/didcomm'
-import {
-  ConnectionStateUpdated,
-  ExtendedDidExchangeState,
-  PresentationState,
-  PresentationStateUpdated,
-} from '@verana-labs/vs-agent-model'
 
 import { INVITATION_ID_TAG } from '../connections/InvitationRecord'
 import { publicDidsOf } from '../utils/agent'
-
-import { emitVsAgentEvent, VsAgentEventTypes } from './VsAgentEvents'
 
 // Credo marks a single-use v2 invitation done only after it creates the connection, with no lock in
 // between, so first messages from two DIDs that race can both bind to it.
@@ -93,73 +84,8 @@ export const connectionEvents = async (
               queries: config.discoveryOptions,
             })
         }
-
-        // If an out-of-band ID exists, use the invitation to find the thread IDs
-        // and identify the invitation that created the connection to update its state.
-        if (record.outOfBandId) {
-          const invitationRecord = await agent.didcomm.oob.findById(record.outOfBandId)
-          const threadIds = invitationRecord?.getTag('invitationRequestsThreadIds') as string[] | undefined
-          threadIds?.map(async threadId => {
-            const [proofRecord] = await agent.didcomm.proofs.findAllByQuery({ threadId })
-            if (!proofRecord) return
-            const callbackParameters = proofRecord.metadata.get('_2060/callbackParameters') as
-              | { ref?: string; callbackUrl?: string }
-              | undefined
-
-            if (
-              callbackParameters &&
-              callbackParameters.callbackUrl &&
-              record.state === DidCommDidExchangeState.RequestReceived
-            ) {
-              emitVsAgentEvent(
-                agent,
-                VsAgentEventTypes.PresentationStateUpdated,
-                new PresentationStateUpdated({
-                  proofExchangeId: proofRecord.id,
-                  callbackUrl: callbackParameters.callbackUrl,
-                  state: PresentationState.CONNECTED,
-                  ref: callbackParameters.ref,
-                }),
-              )
-            }
-          })
-        }
-
-        // If discovery is enabled, send an empty 'completed' state so that the recipient knows to expect async features.
-        const body = new ConnectionStateUpdated({
-          connectionId: record.id,
-          invitationId: record.getTag(INVITATION_ID_TAG) as string | undefined,
-          state: record.state,
-          metadata: config.discoveryOptions ? {} : undefined,
-        })
-
-        emitVsAgentEvent(agent, VsAgentEventTypes.ConnectionStateUpdated, body)
       } catch (error) {
         config.logger.error(`[connection-events] state change handler failed: ${(error as Error).message}`)
-      }
-    },
-  )
-
-  agent.events.on(
-    DidCommConnectionEventTypes.DidCommConnectionDidRotated,
-    async ({ payload }: DidCommConnectionDidRotatedEvent) => {
-      // an event listener is never awaited, so a rejection here would surface as an
-      // unhandled rejection and take the process down
-      try {
-        const record = payload.connectionRecord
-        const isTerminationByPeer =
-          record.theirDid === undefined && (record.previousTheirDids?.length ?? 0) > 0
-        if (!isTerminationByPeer) return
-
-        const body = new ConnectionStateUpdated({
-          connectionId: record.id,
-          invitationId: record.getTag(INVITATION_ID_TAG) as string | undefined,
-          state: 'terminated',
-        })
-
-        emitVsAgentEvent(agent, VsAgentEventTypes.ConnectionStateUpdated, body)
-      } catch (error) {
-        config.logger.error(`[connection-events] did rotated handler failed: ${(error as Error).message}`)
       }
     },
   )
@@ -177,23 +103,6 @@ export const connectionEvents = async (
         await agent.context.dependencyManager
           .resolve(DidCommConnectionRepository)
           .update(agent.context, payload.connection)
-
-        const metadata = payload.disclosures?.reduce(
-          (acc, item) => {
-            acc[item.id] = JSON.stringify(item.toJSON())
-            return acc
-          },
-          {} as Record<string, string>,
-        )
-
-        const body = new ConnectionStateUpdated({
-          connectionId: record.id,
-          invitationId: record.getTag(INVITATION_ID_TAG) as string | undefined,
-          state: ExtendedDidExchangeState.Updated,
-          metadata,
-        })
-
-        emitVsAgentEvent(agent, VsAgentEventTypes.ConnectionStateUpdated, body)
       } catch (error) {
         config.logger.error(`[connection-events] disclosure handler failed: ${(error as Error).message}`)
       }
