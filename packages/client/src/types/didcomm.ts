@@ -20,6 +20,7 @@ export interface ProtocolModule {
 
 export interface ConnectionRecord {
   id: string
+  /** `abandoned` also marks a connection that the peer hung up */
   state: DidExchangeState
   role: DidExchangeRole
   did?: string
@@ -50,6 +51,11 @@ export interface ListConnectionsQuery extends PaginationQuery {
   invitationDid?: string
   didcommVersion?: DidCommVersion
   mediatorId?: string
+}
+
+export interface DeleteConnectionQuery {
+  /** Whether to tell the peer that the connection ends before the record is deleted. Default true. */
+  notify?: boolean
 }
 
 export interface CreateInvitationBody {
@@ -211,7 +217,11 @@ export interface SharedMediaItem {
 export interface ShareMediaBody {
   connectionId: string
   description?: string
-  threadId?: string
+  /**
+   * DIDComm message id of the request-media message that this share answers, sent as the parent
+   * thread (`pthid`) of the share (`threadId` of the `request-media-received` event).
+   */
+  parentThreadId?: string
   items: SharedMediaItem[]
 }
 
@@ -299,6 +309,7 @@ export interface RequestEmrtdDataBody {
 export interface ListPresentationsQuery extends PaginationQuery {
   connectionId?: string
   threadId?: string
+  parentThreadId?: string
   role?: ProofRole
   state?: ProofState
 }
@@ -354,6 +365,8 @@ export interface PresentationRecord {
   rejectedCredentials: RejectedCredential[]
   verified: boolean
   threadId?: string
+  /** Identifier of the parent thread (`pthid`), when the request names one. */
+  parentThreadId?: string
   errorMessage?: string
   createdAt: string
   updatedAt: string
@@ -369,6 +382,11 @@ export interface CreatePresentationRequestBody {
   requestedCredentials: RequestedCredentialInput[]
   /** An established connection to send the request on, in place of an invitation. */
   connectionId?: string
+  /**
+   * Thread this request is a step of, sent as the parent thread (`pthid`) of the request. The agent
+   * accepts it with a `connectionId` only.
+   */
+  parentThreadId?: string
   requireNonRevocation?: boolean
   autoAccept?: boolean
   /** The agent ignores it when `connectionId` is present. */
@@ -392,6 +410,7 @@ export interface DeclineExchangeBody {
 export interface ListCredentialExchangesQuery extends PaginationQuery {
   connectionId?: string
   threadId?: string
+  parentThreadId?: string
   role?: CredentialRole
   state?: CredentialState
 }
@@ -401,6 +420,8 @@ export interface CredentialExchangeRecord {
   state: CredentialState
   role: CredentialRole
   threadId: string
+  /** Identifier of the parent thread (`pthid`), when the offer names one. */
+  parentThreadId?: string
   connectionId?: string
   credentialDefinitionId?: string
   schemaId?: string
@@ -415,6 +436,11 @@ export interface CreateCredentialOfferBody {
   claims: Claim[]
   /** An established connection to send the offer on, in place of an invitation. */
   connectionId?: string
+  /**
+   * Thread this offer is a step of, sent as the parent thread (`pthid`) of the offer. The agent
+   * accepts it with a `connectionId` only.
+   */
+  parentThreadId?: string
   revocationRegistryDefinitionId?: string
   revocationRegistryIndex?: number
   autoAccept?: boolean
