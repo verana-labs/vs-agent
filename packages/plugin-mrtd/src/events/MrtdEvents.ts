@@ -31,11 +31,14 @@ export const mrtdEvents = (agent: VsAgent<any>, logger: BaseLogger) => {
 
   // MRTD problem reports
   agent.events.on(MrtdEventTypes.MrtdProblemReport, ({ payload }: MrtdProblemReportEvent) => {
-    const { connection, description, threadId } = payload
+    const { connection, description, threadId, parentThreadId } = payload
 
+    // A Credo peer sends the report with the thread of the request it declines as its parent thread,
+    // and `threadId` is then the id of the report itself: `parentThreadId` is the link to the request
     emitModuleMessageEvent(agent, 'didcomm.mrtd.problem-report-received', {
       connectionId: connection.id,
       threadId,
+      parentThreadId,
       reason: description.code,
     })
   })
