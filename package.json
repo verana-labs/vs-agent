@@ -46,8 +46,8 @@
   "resolutions": {
     "@types/node": "22.19.0",
     "tsyringe": "4.8.0",
-    "@hyperledger/anoncreds-nodejs": "0.4.1",
-    "@hyperledger/anoncreds-shared": "0.4.1"
+    "@hyperledger/anoncreds-nodejs": "0.5.0",
+    "@hyperledger/anoncreds-shared": "0.5.0"
   },
   "packageManager": "pnpm@9.15.3",
   "pnpm": {
@@ -66,7 +66,7 @@
       "@credo-ts/node": "catalog:",
       "@credo-ts/openid4vc": "catalog:",
       "@credo-ts/webvh": "catalog:",
-      "@hyperledger/anoncreds-shared": "0.4.1"
+      "@hyperledger/anoncreds-shared": "0.5.0"
     }
   }
 }
