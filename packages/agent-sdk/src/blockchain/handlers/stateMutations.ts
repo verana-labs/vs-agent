@@ -18,7 +18,7 @@ import { HOLDER_PARTICIPANT_TYPE, ISSUER_PARTICIPANT_TYPE } from '../../types'
 import { publicDidsOf, saveAttestedResource } from '../../utils/agent'
 import { getEcsSchemas } from '../../utils/data'
 import { waitUntilOwnDidIsPubliclyResolvable } from '../../utils/didReadiness'
-import { generateDigestSRI } from '../../utils/setupSelfTr'
+import { generateDigestSRI, getDataIntegrityCryptosuite } from '../../utils/setupSelfTr'
 import { composeEcsClaims, EcsClaims } from '../../utils/ecsClaims'
 import {
   createJsc,
@@ -481,7 +481,7 @@ export async function reconcileVtjscPublications(
         if (
           !existingJsc ||
           existingDigest !== expectedDigest ||
-          !isDataIntegrityVcdm2Credential(existingJsc.credential)
+          !isDataIntegrityVcdm2Credential(existingJsc.credential, getDataIntegrityCryptosuite(agent))
         ) {
           const credential = await createJsc(
             agent,

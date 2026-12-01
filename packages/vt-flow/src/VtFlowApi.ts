@@ -20,7 +20,7 @@ import type {
   DidCommOfferCredentialV2Message,
 } from '@credo-ts/didcomm'
 
-import { AgentContext, CredoError, injectable, utils } from '@credo-ts/core'
+import { AgentContext, CredoError, DidsApi, injectable, utils } from '@credo-ts/core'
 import {
   DidCommAutoAcceptCredential,
   DidCommConnectionService,
@@ -468,6 +468,48 @@ export class VtFlowApi {
     }
   }
 
+  private async getIssuerVerificationMethod(
+    protocol: DidCommCredentialProtocol,
+    credentialExchangeRecordId: string,
+    cryptosuite: string,
+  ): Promise<string> {
+    const offerMessage = (await protocol.findOfferMessage(
+      this.agentContext,
+      credentialExchangeRecordId,
+    )) as DidCommOfferCredentialV2Message | null
+    const format = offerMessage?.formats.find(format => format.format === DATA_INTEGRITY_OFFER_FORMAT)
+    const offer =
+      format &&
+      offerMessage?.getOfferAttachmentById(format.attachmentId)?.getDataAsJson<{
+        credential?: { issuer?: string | { id?: string } }
+      }>()
+    const issuer = offer?.credential?.issuer
+    const issuerId = typeof issuer === 'string' ? issuer : issuer?.id
+    if (typeof issuerId !== 'string' || issuerId.length === 0) {
+      throw new CredoError(`Credential offer for '${credentialExchangeRecordId}' has no issuer DID`)
+    }
+
+    const issuerDidDocument = await this.agentContext.dependencyManager
+      .resolve(DidsApi)
+      .resolveDidDocument(issuerId)
+    const assertionMethods = issuerDidDocument.findVerificationMethodsByPurpose(['assertionMethod'])
+    const issuerVerificationMethod =
+      cryptosuite === 'mldsa44-jcs-2024'
+        ? assertionMethods.find(
+            method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
+          )
+        : assertionMethods.find(method =>
+            ['Ed25519VerificationKey2020', 'Ed25519VerificationKey2018'].includes(method.type),
+          )
+    if (!issuerVerificationMethod) {
+      throw new CredoError(
+        `Issuer DID '${issuerId}' has no verification method for cryptosuite '${cryptosuite}'`,
+      )
+    }
+
+    return issuerVerificationMethod.id
+  }
+
   private async issueCredential(
     record: VtFlowRecord,
     credentialExchangeRecord: DidCommCredentialExchangeRecord,
@@ -505,8 +547,21 @@ export class VtFlowApi {
         await protocol.acceptRequest(this.agentContext, {
           credentialExchangeRecord,
           comment: options.comment,
-          credentialFormats: options.credentialFormats ?? {
-            dataIntegrity: { cryptosuite: this.config.dataIntegrityCryptosuite },
+          credentialFormats: {
+            ...options.credentialFormats,
+            dataIntegrity: {
+              ...options.credentialFormats?.dataIntegrity,
+              issuerVerificationMethod:
+                options.credentialFormats?.dataIntegrity.issuerVerificationMethod ??
+                (await this.getIssuerVerificationMethod(
+                  protocol,
+                  credentialExchangeRecord.id,
+                  options.credentialFormats?.dataIntegrity.cryptosuite ??
+                    this.config.dataIntegrityCryptosuite,
+                )),
+              cryptosuite:
+                options.credentialFormats?.dataIntegrity.cryptosuite ?? this.config.dataIntegrityCryptosuite,
+            },
           },
         })
       ).message

@@ -1,3 +1,4 @@
+import { VtFlowModuleConfig } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { publishVtjscIfOwner, reconcileVtjscPublications } from '../src/blockchain/handlers/stateMutations'
@@ -236,7 +237,9 @@ function agentPublishing(
   digests: Record<string, string> = {},
   legacy: string[] = [],
   publicDids: { did?: string; alternativeDids?: string[] } = {},
+  cryptosuite = 'eddsa-jcs-2022',
 ) {
+  const vtFlowConfig = new VtFlowModuleConfig({ dataIntegrityCryptosuite: cryptosuite })
   const metadata = Object.fromEntries(
     jscKeys.map(key => [
       key,
@@ -261,7 +264,15 @@ function agentPublishing(
   const anoncreds = makeAnonCreds()
   return {
     did: publicDids.did ?? AGENT_DID_WEB,
-    context: {},
+    context: {
+      dependencyManager: {
+        isRegistered: (token: unknown) => token === VtFlowModuleConfig,
+        resolve: (token: unknown) => {
+          if (token === VtFlowModuleConfig) return vtFlowConfig
+          throw new Error(`Unexpected dependency: ${String(token)}`)
+        },
+      },
+    },
     publicApiBaseUrl: 'https://agent.example',
     config: { logger: makeLogger() },
     veranaChain: { getChainId: CHAIN_ID },
@@ -407,6 +418,20 @@ describe('reconcileVtjscPublications', () => {
       expect.anything(),
       expect.objectContaining({ schemaBaseId: '5' }),
     )
+  })
+
+  it('rebuilds a VTJSC when its stored proof uses a different cryptosuite', async () => {
+    const digest = generateDigestSRI(jsonSchema('kept'))
+    const agent = agentPublishing([schemaRef(5)], { [schemaRef(5)]: digest }, [], {}, 'mldsa44-jcs-2024')
+    await reconcileVtjscPublications(agent as never, makeIndexer() as never)
+
+    expect(createJsc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ schemaBaseId: '5', precomputedDigestSRI: digest }),
+    )
+    expect(reattachVtjscPublication).not.toHaveBeenCalled()
   })
 
   it('rebuilds a VTJSC an older agent published as a data model 1.1 credential', async () => {

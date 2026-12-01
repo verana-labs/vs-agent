@@ -69,6 +69,9 @@ function makeAgent() {
       set: (k: string, v: unknown) => {
         store[k] = v
       },
+      delete: (k: string) => {
+        delete store[k]
+      },
     },
   }
   const agent = {

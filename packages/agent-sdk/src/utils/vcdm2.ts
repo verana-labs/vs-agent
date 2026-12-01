@@ -56,13 +56,17 @@ export function isVcdm2Credential(credential: { '@context'?: unknown }): boolean
  * Data Integrity proofs. An agent upgraded from a version that published data model 1.1 linked
  * data proofs rebuilds its trust credentials when this is false.
  */
-export function isDataIntegrityVcdm2Credential(credential: unknown): boolean {
+export function isDataIntegrityVcdm2Credential(credential: unknown, cryptosuite?: string): boolean {
   if (!credential || typeof credential !== 'object') return false
   const { proof } = credential as { proof?: unknown }
   const proofs = Array.isArray(proof) ? proof : proof ? [proof] : []
   return (
     isVcdm2Credential(credential as { '@context'?: unknown }) &&
     proofs.length > 0 &&
-    proofs.every(entry => (entry as { type?: unknown } | null)?.type === 'DataIntegrityProof')
+    proofs.every(
+      entry =>
+        (entry as { type?: unknown } | null)?.type === 'DataIntegrityProof' &&
+        (!cryptosuite || (entry as { cryptosuite?: unknown } | null)?.cryptosuite === cryptosuite),
+    )
   )
 }

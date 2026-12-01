@@ -27,6 +27,7 @@ const buildApi = (
   options: VtFlowModuleConfigOptions,
   exchangeState = DidCommCredentialState.RequestReceived,
   flow: Record<string, unknown> = {},
+  issuer: string | { id: string } = 'did:example:issuer',
 ) => {
   const sendMessage = vi.fn(async () => undefined)
   const setCredentialDigest = vi.fn(async () => undefined)
@@ -43,14 +44,33 @@ const buildApi = (
     version: 'v2',
     acceptRequest: vi.fn(async () => ({ message: { setThread: () => undefined } })),
     findCredentialMessage: vi.fn(async () => ({ setThread: () => undefined })),
-    getFormatData: vi.fn(async () => ({ credential: { dataIntegrity: { credential: SIGNED_CREDENTIAL } } })),
+    getFormatData: vi.fn(async () => ({
+      credential: { dataIntegrity: { credential: SIGNED_CREDENTIAL } },
+    })),
+    findOfferMessage: vi.fn(async () => ({
+      formats: [{ format: 'didcomm/w3c-di-vc-offer@v0.1', attachmentId: 'offer-1' }],
+      getOfferAttachmentById: () => ({
+        getDataAsJson: () => ({ credential: { issuer } }),
+      }),
+    })),
   }
 
   const api = new VtFlowApi(
     { getById: async () => record, setCredentialDigest, recordIssuance, abandonCredentialExchange } as never,
     { sendMessage } as never,
     { getById: async () => ({ assertReady: () => undefined }) } as never,
-    {} as never,
+    {
+      dependencyManager: {
+        resolve: () => ({
+          resolveDidDocument: async () => ({
+            findVerificationMethodsByPurpose: () => [
+              { id: 'did:example:issuer#mldsa-key', type: 'Multikey', publicKeyMultibase: 'uAQID' },
+              { id: 'did:example:issuer#signing-key', type: 'Ed25519VerificationKey2020' },
+            ],
+          }),
+        }),
+      },
+    } as never,
     new VtFlowModuleConfig(options),
     { credentialProtocols: [protocol] } as never,
     {
@@ -90,7 +110,48 @@ describe('issueCredentialForSession', () => {
     expect(protocol.acceptRequest).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        credentialFormats: { dataIntegrity: { cryptosuite: 'eddsa-jcs-2022' } },
+        credentialFormats: {
+          dataIntegrity: {
+            issuerVerificationMethod: 'did:example:issuer#signing-key',
+            cryptosuite: 'eddsa-jcs-2022',
+          },
+        },
+      }),
+    )
+  })
+
+  it('resolves an object-form issuer to its DID id', async () => {
+    const { api, protocol } = buildApi({}, undefined, {}, { id: 'did:example:issuer' })
+
+    await issue(api).catch(() => undefined)
+
+    expect(protocol.acceptRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        credentialFormats: {
+          dataIntegrity: {
+            issuerVerificationMethod: 'did:example:issuer#signing-key',
+            cryptosuite: 'eddsa-jcs-2022',
+          },
+        },
+      }),
+    )
+  })
+
+  it('selects the assertion method matching the configured cryptosuite', async () => {
+    const { api, protocol } = buildApi({ dataIntegrityCryptosuite: 'mldsa44-jcs-2024' })
+
+    await issue(api).catch(() => undefined)
+
+    expect(protocol.acceptRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        credentialFormats: {
+          dataIntegrity: {
+            issuerVerificationMethod: 'did:example:issuer#mldsa-key',
+            cryptosuite: 'mldsa44-jcs-2024',
+          },
+        },
       }),
     )
   })

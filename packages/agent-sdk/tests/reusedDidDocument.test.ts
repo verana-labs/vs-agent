@@ -16,6 +16,8 @@ const SIGNING_KEY = `${DID}#z6Mkp3uGQYVyfKWvomdv8ykrwNxBv2vVRLadKZ1xNE6hC4W6`
 const UPDATE_KEY_MULTIBASE = 'z6Mkn3EhsVVM68RqmD1KVCqQQn27S2oNFSmYgG5Jmv1jHjTJ'
 const OID4VC_ISSUER_KEY = `${DID}#openid4vc-development-issuer`
 const OID4VC_VERIFIER_KEY = `${DID}#openid4vc-development-verifier`
+const MLDSA_KEY_MULTIBASE = 'uAQIDBAUGBwg'
+const MLDSA_KEY = `${DID}#${MLDSA_KEY_MULTIBASE}`
 
 const ed25519 = (id: string, publicKeyMultibase?: string) =>
   new VerificationMethod({ id, controller: DID, type: 'Ed25519VerificationKey2020', publicKeyMultibase })
@@ -48,6 +50,26 @@ describe('findSigningVerificationMethodId', () => {
 
     doc.assertionMethod = undefined
     expect(findSigningVerificationMethodId(doc)).toBeUndefined()
+  })
+
+  it('selects the authorized ML-DSA Multikey for the ML-DSA suite', () => {
+    const doc = v1Document()
+    doc.verificationMethod = [
+      ...(doc.verificationMethod ?? []),
+      new VerificationMethod({
+        id: MLDSA_KEY,
+        controller: DID,
+        type: 'Multikey',
+        publicKeyMultibase: MLDSA_KEY_MULTIBASE,
+      }),
+    ]
+    doc.assertionMethod = [SIGNING_KEY, MLDSA_KEY]
+
+    expect(findSigningVerificationMethodId(doc, 'mldsa44-jcs-2024')).toBe(MLDSA_KEY)
+  })
+
+  it('keeps Ed25519 selection for non-ML-DSA suites', () => {
+    expect(findSigningVerificationMethodId(v1Document(), 'eddsa-rdfc-2022')).toBe(SIGNING_KEY)
   })
 })
 
@@ -111,6 +133,24 @@ describe('alignSigningKeyRelations', () => {
 
     expect(alignSigningKeyRelations(doc, updateKeys)).toBe(false)
     expect(doc.authentication).toEqual([UPDATE_KEY])
+  })
+
+  it('keeps an ML-DSA key in assertionMethod when it is also in the update log', () => {
+    const doc = v1Document()
+    doc.verificationMethod = [
+      ...(doc.verificationMethod ?? []),
+      new VerificationMethod({
+        id: MLDSA_KEY,
+        controller: DID,
+        type: 'Multikey',
+        publicKeyMultibase: MLDSA_KEY_MULTIBASE,
+      }),
+    ]
+    doc.authentication = [MLDSA_KEY]
+    doc.assertionMethod = [SIGNING_KEY, MLDSA_KEY]
+
+    expect(alignSigningKeyRelations(doc, [MLDSA_KEY_MULTIBASE], 'mldsa44-jcs-2024')).toBe(false)
+    expect(doc.assertionMethod).toEqual([SIGNING_KEY, MLDSA_KEY])
   })
 })
 

@@ -1,21 +1,34 @@
 import { DidDocument } from '@credo-ts/core'
 
 const LINKED_VP_SERVICE_TYPE = 'LinkedVerifiablePresentation'
-const SIGNING_VERIFICATION_METHOD_TYPES: readonly string[] = [
+const MLDSA44_CRYPTOSUITE = 'mldsa44-jcs-2024'
+const ED25519_SIGNING_VERIFICATION_METHOD_TYPES: readonly string[] = [
   'Ed25519VerificationKey2020',
   'Ed25519VerificationKey2018',
 ]
 
 /**
- * The verification method the agent signs its credentials and presentations with: the first
- * `assertionMethod` entry, when it is an Ed25519 key. A did:webvh document written by v1 also types
- * the update key as `Ed25519VerificationKey2020`, so the type alone does not identify it.
+ * Selects the signing method authorized by `assertionMethod`: ML-DSA Multikey for the ML-DSA suite,
+ * otherwise the first Ed25519 key. A did:webvh document written by v1 also types the update key as
+ * `Ed25519VerificationKey2020`, so the type alone does not identify it.
  */
-export function findSigningVerificationMethodId(didDocument: DidDocument): string | undefined {
-  const [first] = didDocument.assertionMethod ?? []
+export function findSigningVerificationMethodId(
+  didDocument: DidDocument,
+  cryptosuite?: string,
+): string | undefined {
+  const assertionMethods = didDocument.assertionMethod ?? []
+  const verificationMethods = didDocument.verificationMethod ?? []
+  if (cryptosuite === MLDSA44_CRYPTOSUITE) {
+    return assertionMethods
+      .filter((method): method is string => typeof method === 'string')
+      .map(id => verificationMethods.find(method => method.id === id))
+      .find(method => method?.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'))?.id
+  }
+
+  const [first] = assertionMethods
   if (typeof first !== 'string') return undefined
-  return didDocument.verificationMethod?.find(
-    method => method.id === first && SIGNING_VERIFICATION_METHOD_TYPES.includes(method.type),
+  return verificationMethods.find(
+    method => method.id === first && ED25519_SIGNING_VERIFICATION_METHOD_TYPES.includes(method.type),
   )?.id
 }
 
@@ -27,14 +40,25 @@ export function findSigningVerificationMethodId(didDocument: DidDocument): strin
  * `updateKeys` are the `updateKeys` of the did:webvh log, as multibase public keys.
  * Returns whether the document changed.
  */
-export function alignSigningKeyRelations(didDocument: DidDocument, updateKeys: string[] = []): boolean {
-  const signingKeyId = findSigningVerificationMethodId(didDocument)
+export function alignSigningKeyRelations(
+  didDocument: DidDocument,
+  updateKeys: string[] = [],
+  cryptosuite?: string,
+): boolean {
+  const signingKeyId = findSigningVerificationMethodId(didDocument, cryptosuite)
   if (!signingKeyId) return false
 
-  const updateKeyIds = (didDocument.verificationMethod ?? [])
+  const verificationMethods = didDocument.verificationMethod ?? []
+  const mldsaKeyIds = new Set(
+    verificationMethods
+      .filter(method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'))
+      .map(method => method.id),
+  )
+  const updateKeyIds = verificationMethods
     .filter(
       method =>
         method.id !== signingKeyId &&
+        !mldsaKeyIds.has(method.id) &&
         typeof method.publicKeyMultibase === 'string' &&
         updateKeys.includes(method.publicKeyMultibase),
     )

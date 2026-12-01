@@ -39,6 +39,8 @@ docker compose -f docker/docker-compose.yml --env-file .env up --build -d
 
 All the demo commands below run from `examples/vt-flow-demo`, and every compose command needs `--env-file .env`: compose looks for its env file next to the compose file, which is `docker/`.
 
+The demo defaults to `eddsa-jcs-2022`. To exercise ML-DSA-44 issuance, set `DATA_INTEGRITY_CRYPTOSUITE=mldsa44-jcs-2024` in `.env` before starting the agents. The value is passed to all three VS instances; use one suite consistently. This ML-DSA demo mode intentionally deviates from [VSA-VTI-FLOW-FMT-1], which mandates `eddsa-jcs-2022`. For clean test evidence, reset the demo with `docker compose -f docker/docker-compose.yml --env-file .env down -v` and start again: fresh wallets and DIDs ensure every published artifact is signed using the selected suite. Changing the variable for persisted wallets requires container recreation and may update/reissue stored DID and credential material.
+
 Endpoints once healthy:
 
 | Service | URL |

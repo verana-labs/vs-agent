@@ -242,7 +242,11 @@ export async function createVtc(
   const schemaId = `schemas-${id}-vtc-vp.json`
   const didDocumentServiceId = `${agent.did}#vpr-${schemaId.replace('.json', '')}`
   const serviceEndpoint = `${publicApiBaseUrl}/vt/${schemaId}`
-  const verificationMethodId = getVerificationMethodId(agent.config.logger, didRecord)
+  const verificationMethodId = getVerificationMethodId(
+    agent.config.logger,
+    didRecord,
+    getDataIntegrityCryptosuite(agent),
+  )
 
   // The linked VP takes the data model of the credential it carries: a Data Integrity credential
   // cannot be embedded in a data model 1.1 presentation, nor the other way round
@@ -302,7 +306,11 @@ export async function createJsc(
     ),
   })
 
-  const verificationMethodId = getVerificationMethodId(agent.config.logger, didRecord)
+  const verificationMethodId = getVerificationMethodId(
+    agent.config.logger,
+    didRecord,
+    getDataIntegrityCryptosuite(agent),
+  )
   const credential = await signerW3c(agent, unsignedCredential, verificationMethodId)
   const verifiablePresentation = await signLinkedDataIntegrityPresentation(agent, {
     id: serviceEndpoint,

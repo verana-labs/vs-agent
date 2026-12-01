@@ -22,6 +22,7 @@ These variables are usually important for every deployment, since they define ho
 | AGENT_PUBLIC_DID_METHOD    | DID method for the agent's public DID: `webvh` or `web`           | webvh                   |
 | EVENTS_WEBHOOK_URL         | URL the agent posts every event to. No event is delivered when unset | (none)               |
 | EVENTS_WEBHOOK_API_KEY     | Secret sent as `Authorization: Bearer` with every event delivery  | (none)                  |
+| DATA_INTEGRITY_CRYPTOSUITE | Data Integrity suite for VCDM 2.0 credentials and Linked VPs: `eddsa-jcs-2022` or `mldsa44-jcs-2024`. ML-DSA mode is a demo deviation from [VSA-VTI-FLOW-FMT-1](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#vsa-vti-flow-fmt-1), which mandates EdDSA. Use fresh wallets and DIDs when switching suites. | `eddsa-jcs-2022` |
 
 VS Agent includes a public and an administration interface, each running in ports 3001 and 3000 respectively (which could be overriden by setting `PUBLIC_API_PORT` and `ADMIN_API_PORT` in case you are running the application locally and these ports are used by other apps).
 

@@ -53,6 +53,7 @@ describe('setupAgent vt-flow', () => {
     })
 
     const config = agent.dependencyManager.resolve(VtFlowModuleConfig)
+    expect(config.dataIntegrityCryptosuite).toBe('eddsa-jcs-2022')
     expect(config.autoAcceptOnboardingRequest).toBe(true)
     vi.spyOn(agent.indexer, 'getParticipant').mockImplementation(
       async id =>

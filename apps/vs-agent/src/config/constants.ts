@@ -44,6 +44,16 @@ export const ADMIN_API_TRUSTED_NETWORKS = process.env.ADMIN_API_TRUSTED_NETWORKS
 export const EVENTS_WEBHOOK_URL = process.env.EVENTS_WEBHOOK_URL?.trim() || undefined
 export const EVENTS_WEBHOOK_API_KEY = process.env.EVENTS_WEBHOOK_API_KEY?.trim() || undefined
 
+const DATA_INTEGRITY_CRYPTOSUITES = ['eddsa-jcs-2022', 'mldsa44-jcs-2024'] as const
+const configuredDataIntegrityCryptosuite = process.env.DATA_INTEGRITY_CRYPTOSUITE?.trim() || 'eddsa-jcs-2022'
+if (!(DATA_INTEGRITY_CRYPTOSUITES as readonly string[]).includes(configuredDataIntegrityCryptosuite)) {
+  throw new Error(
+    `DATA_INTEGRITY_CRYPTOSUITE must be one of ${DATA_INTEGRITY_CRYPTOSUITES.join(', ')} (got '${configuredDataIntegrityCryptosuite}')`,
+  )
+}
+export const DATA_INTEGRITY_CRYPTOSUITE =
+  configuredDataIntegrityCryptosuite as (typeof DATA_INTEGRITY_CRYPTOSUITES)[number]
+
 // Wallet and Database
 export const AGENT_WALLET_ID = process.env.AGENT_WALLET_ID
 export const AGENT_WALLET_KEY = process.env.AGENT_WALLET_KEY
