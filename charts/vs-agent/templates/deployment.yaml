@@ -311,6 +311,24 @@ spec:
               value: "/var/lib/postgresql/data/pgdata"
             ports:
             -  containerPort: 5432
+            startupProbe:
+              exec:
+                command: ["pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", {{ .Values.database.user | default "postgres" | quote }}]
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 30
+            livenessProbe:
+              exec:
+                command: ["pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", {{ .Values.database.user | default "postgres" | quote }}]
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 3
+            readinessProbe:
+              exec:
+                command: ["pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", {{ .Values.database.user | default "postgres" | quote }}]
+              periodSeconds: 15
+              timeoutSeconds: 5
+              failureThreshold: 2
             resources:
 {{- toYaml .Values.database.resources | nindent 14 }}
             volumeMounts:
