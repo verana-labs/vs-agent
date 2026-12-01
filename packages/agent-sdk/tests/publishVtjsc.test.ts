@@ -90,7 +90,7 @@ function makeAgent(alternativeDids: string[] = []) {
       publicApiBaseUrl: 'https://agent.example',
       veranaChain: { getChainId: CHAIN_ID },
       modules: { anoncreds },
-      genericRecords: { save: vi.fn(), findAllByQuery: vi.fn(async () => []) },
+      genericRecords: { save: vi.fn(), delete: vi.fn(), findAllByQuery: vi.fn(async () => []) },
       dependencyManager: { resolve: () => schemaRepository },
       dids: { getCreatedDids: async () => [{ getTag: getTagOf(alternativeDids) }] },
     },
@@ -207,6 +207,17 @@ describe('publishVtjscIfOwner', () => {
     expect(agent.genericRecords.save).not.toHaveBeenCalled()
   })
 
+  it('keeps one attested resource when earlier runs stored the same one more than once', async () => {
+    const { agent } = makeAgent()
+    const resources = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    agent.genericRecords.findAllByQuery.mockResolvedValue(resources as never)
+
+    await publishVtjscIfOwner(stateWith(AGENT_DID), agent as never, '5')
+
+    expect(agent.genericRecords.delete.mock.calls.map(([record]) => record)).toEqual(resources.slice(1))
+    expect(agent.genericRecords.save).not.toHaveBeenCalled()
+  })
+
   it('stores the Type Metadata of the VTJSC it just published, at the fixed vct URL', async () => {
     saveVtjscTypeMetadata.mockClear()
     const { agent } = makeAgent()
@@ -299,7 +310,7 @@ function agentPublishing(
     metadata,
     anoncreds,
     modules: { anoncreds },
-    genericRecords: { save: vi.fn(), findAllByQuery: vi.fn(async () => []) },
+    genericRecords: { save: vi.fn(), delete: vi.fn(), findAllByQuery: vi.fn(async () => []) },
     dependencyManager: { resolve: () => makeSchemaRepository() },
     dids: {
       getCreatedDids: async () => [
