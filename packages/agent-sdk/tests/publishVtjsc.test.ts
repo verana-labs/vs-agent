@@ -69,10 +69,20 @@ function makeAnonCreds() {
 const getTagOf = (alternativeDids: string[]) => (name: string) =>
   name === 'alternativeDids' ? alternativeDids : undefined
 
+function makeSchemaRepository() {
+  return {
+    findByQuery: vi.fn(async (): Promise<{ id: string; setTag: ReturnType<typeof vi.fn> }[]> => []),
+    update: vi.fn(),
+    delete: vi.fn(),
+  }
+}
+
 function makeAgent(alternativeDids: string[] = []) {
   const anoncreds = makeAnonCreds()
+  const schemaRepository = makeSchemaRepository()
   return {
     anoncreds,
+    schemaRepository,
     agent: {
       did: AGENT_DID,
       context: {},
@@ -80,8 +90,8 @@ function makeAgent(alternativeDids: string[] = []) {
       publicApiBaseUrl: 'https://agent.example',
       veranaChain: { getChainId: CHAIN_ID },
       modules: { anoncreds },
-      genericRecords: { save: vi.fn() },
-      dependencyManager: { resolve: () => ({ findBySchemaId: vi.fn(async () => null) }) },
+      genericRecords: { save: vi.fn(), delete: vi.fn(), findAllByQuery: vi.fn(async () => []) },
+      dependencyManager: { resolve: () => schemaRepository },
       dids: { getCreatedDids: async () => [{ getTag: getTagOf(alternativeDids) }] },
     },
   }
@@ -176,6 +186,38 @@ describe('publishVtjscIfOwner', () => {
     expect(anoncreds.registerSchema).not.toHaveBeenCalled()
   })
 
+  it('keeps one record and tags it when the schema was registered before without its tag', async () => {
+    const { agent, schemaRepository } = makeAgent()
+    const records = ['a', 'b', 'c'].map(id => ({ id, setTag: vi.fn() }))
+    schemaRepository.findByQuery.mockResolvedValue(records)
+
+    await publishVtjscIfOwner(stateWith(AGENT_DID), agent as never, '5')
+
+    expect(schemaRepository.delete.mock.calls.map(([, record]) => record)).toEqual(records.slice(1))
+    expect(records[0].setTag).toHaveBeenCalledWith('relatedJsonSchemaCredentialId', jscId(5))
+    expect(schemaRepository.update).toHaveBeenCalledWith(agent.context, records[0])
+  })
+
+  it('stores no second attested resource when the schema was registered before', async () => {
+    const { agent } = makeAgent()
+    agent.genericRecords.findAllByQuery.mockResolvedValue([{ id: 'stored' }] as never)
+
+    await publishVtjscIfOwner(stateWith(AGENT_DID), agent as never, '5')
+
+    expect(agent.genericRecords.save).not.toHaveBeenCalled()
+  })
+
+  it('keeps one attested resource when earlier runs stored the same one more than once', async () => {
+    const { agent } = makeAgent()
+    const resources = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    agent.genericRecords.findAllByQuery.mockResolvedValue(resources as never)
+
+    await publishVtjscIfOwner(stateWith(AGENT_DID), agent as never, '5')
+
+    expect(agent.genericRecords.delete.mock.calls.map(([record]) => record)).toEqual(resources.slice(1))
+    expect(agent.genericRecords.save).not.toHaveBeenCalled()
+  })
+
   it('stores the Type Metadata of the VTJSC it just published, at the fixed vct URL', async () => {
     saveVtjscTypeMetadata.mockClear()
     const { agent } = makeAgent()
@@ -268,8 +310,8 @@ function agentPublishing(
     metadata,
     anoncreds,
     modules: { anoncreds },
-    genericRecords: { save: vi.fn() },
-    dependencyManager: { resolve: () => ({ findBySchemaId: vi.fn(async () => null) }) },
+    genericRecords: { save: vi.fn(), delete: vi.fn(), findAllByQuery: vi.fn(async () => []) },
+    dependencyManager: { resolve: () => makeSchemaRepository() },
     dids: {
       getCreatedDids: async () => [
         {

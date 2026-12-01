@@ -15,7 +15,7 @@ import { classifyEcsSchema, isPublicServiceEcs } from '@verana-labs/vs-agent-mod
 
 import { VsAgent } from '../../agent/VsAgent'
 import { HOLDER_PARTICIPANT_TYPE, ISSUER_PARTICIPANT_TYPE } from '../../types'
-import { publicDidsOf, saveAttestedResource } from '../../utils/agent'
+import { findAttestedResources, publicDidsOf, saveAttestedResource } from '../../utils/agent'
 import { getEcsSchemas } from '../../utils/data'
 import { waitUntilOwnDidIsPubliclyResolvable } from '../../utils/didReadiness'
 import { generateDigestSRI } from '../../utils/setupSelfTr'
@@ -719,7 +719,8 @@ export async function publishAnonCredsSchemaForVtjsc(
 
   const { schemaId } = schemaState
   const schemaRepository = agent.dependencyManager.resolve(AnonCredsSchemaRepository)
-  const schemaRecord = await schemaRepository.findBySchemaId(agent.context, schemaId)
+  const [schemaRecord, ...duplicates] = await schemaRepository.findByQuery(agent.context, { schemaId })
+  for (const duplicate of duplicates) await schemaRepository.delete(agent.context, duplicate)
   if (schemaRecord) {
     schemaRecord.setTag('relatedJsonSchemaCredentialId', jsonSchemaCredentialId)
     await schemaRepository.update(agent.context, schemaRecord)
@@ -727,7 +728,11 @@ export async function publishAnonCredsSchemaForVtjsc(
 
   // the did:web layout builds no attested resource: it serves the object from the AnonCreds record
   const { attestedResource } = registrationMetadata as { attestedResource?: Record<string, unknown> }
-  if (attestedResource) {
+  const [alreadyStored, ...duplicateResources] = attestedResource
+    ? await findAttestedResources(agent, { attestedResourceId: attestedResource.id as string })
+    : []
+  for (const duplicate of duplicateResources) await agent.genericRecords.delete(duplicate)
+  if (attestedResource && !alreadyStored) {
     await saveAttestedResource(agent, attestedResource, {
       resourceType: 'anonCredsSchema',
       relatedJsonSchemaCredentialId: jsonSchemaCredentialId,
