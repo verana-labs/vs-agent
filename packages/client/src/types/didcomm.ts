@@ -20,6 +20,7 @@ export interface ProtocolModule {
 
 export interface ConnectionRecord {
   id: string
+  /** `abandoned` also marks a connection that the peer hung up */
   state: DidExchangeState
   role: DidExchangeRole
   did?: string
@@ -50,6 +51,11 @@ export interface ListConnectionsQuery extends PaginationQuery {
   invitationDid?: string
   didcommVersion?: DidCommVersion
   mediatorId?: string
+}
+
+export interface DeleteConnectionQuery {
+  /** Whether to tell the peer that the connection ends before the record is deleted. Default true. */
+  notify?: boolean
 }
 
 export interface CreateInvitationBody {
@@ -114,6 +120,8 @@ export interface ListInvitationsQuery extends PaginationQuery {
 export interface SendBasicMessageBody {
   connectionId: string
   content: string
+  /** DIDComm message id of the message that this one answers, sent as its parent thread (`pthid`). */
+  parentThreadId?: string
 }
 
 export interface ListBasicMessagesQuery extends PaginationQuery {
@@ -127,7 +135,14 @@ export interface BasicMessageRecord {
   role: BasicMessageRole
   content: string
   sentTime: string
+  /**
+   * DIDComm message id of the message, the id that a receipt or a reaction names. A basic message
+   * starts its own thread, so its thread id is its message id.
+   */
+  threadId?: string
   createdAt: string
+  /** DIDComm message id of the message that this one answers (`pthid`), when the message is a reply. */
+  parentThreadId?: string
 }
 
 export type MessageState = 'created' | 'submitted' | 'received' | 'viewed' | 'deleted'
@@ -175,7 +190,10 @@ export interface SendProfileBody {
   connectionId: string
   profile?: UserProfile
   sendBackYours?: boolean
+  /** Thread of the request-profile or profile message this profile answers. */
   threadId?: string
+  /** Thread this profile is a step of, sent as the parent thread (`pthid`) of the message. */
+  parentThreadId?: string
 }
 
 export interface RequestProfileBody {
@@ -202,7 +220,11 @@ export interface SharedMediaItem {
 export interface ShareMediaBody {
   connectionId: string
   description?: string
-  threadId?: string
+  /**
+   * DIDComm message id of the request-media message that this share answers, sent as the parent
+   * thread (`pthid`) of the share (`threadId` of the `request-media-received` event).
+   */
+  parentThreadId?: string
   items: SharedMediaItem[]
 }
 
@@ -275,6 +297,8 @@ export interface SendQuestionBody {
 
 export interface RequestMrzBody {
   connectionId: string
+  /** Thread this request is a step of, sent as the parent thread (`pthid`) of the request. */
+  parentThreadId?: string
 }
 
 export interface RequestEmrtdDataBody {
@@ -290,6 +314,7 @@ export interface RequestEmrtdDataBody {
 export interface ListPresentationsQuery extends PaginationQuery {
   connectionId?: string
   threadId?: string
+  parentThreadId?: string
   role?: ProofRole
   state?: ProofState
 }
@@ -345,6 +370,8 @@ export interface PresentationRecord {
   rejectedCredentials: RejectedCredential[]
   verified: boolean
   threadId?: string
+  /** Identifier of the parent thread (`pthid`), when the request names one. */
+  parentThreadId?: string
   errorMessage?: string
   createdAt: string
   updatedAt: string
@@ -360,6 +387,11 @@ export interface CreatePresentationRequestBody {
   requestedCredentials: RequestedCredentialInput[]
   /** An established connection to send the request on, in place of an invitation. */
   connectionId?: string
+  /**
+   * Thread this request is a step of, sent as the parent thread (`pthid`) of the request. The agent
+   * accepts it with a `connectionId` only.
+   */
+  parentThreadId?: string
   requireNonRevocation?: boolean
   autoAccept?: boolean
   /** The agent ignores it when `connectionId` is present. */
@@ -383,6 +415,7 @@ export interface DeclineExchangeBody {
 export interface ListCredentialExchangesQuery extends PaginationQuery {
   connectionId?: string
   threadId?: string
+  parentThreadId?: string
   role?: CredentialRole
   state?: CredentialState
 }
@@ -392,6 +425,8 @@ export interface CredentialExchangeRecord {
   state: CredentialState
   role: CredentialRole
   threadId: string
+  /** Identifier of the parent thread (`pthid`), when the offer names one. */
+  parentThreadId?: string
   connectionId?: string
   credentialDefinitionId?: string
   schemaId?: string
@@ -406,6 +441,11 @@ export interface CreateCredentialOfferBody {
   claims: Claim[]
   /** An established connection to send the offer on, in place of an invitation. */
   connectionId?: string
+  /**
+   * Thread this offer is a step of, sent as the parent thread (`pthid`) of the offer. The agent
+   * accepts it with a `connectionId` only.
+   */
+  parentThreadId?: string
   revocationRegistryDefinitionId?: string
   revocationRegistryIndex?: number
   autoAccept?: boolean

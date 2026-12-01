@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { DidCommConnectionEventTypes, DidCommDidExchangeState } from '@credo-ts/didcomm'
+import { describe, expect, it, vi } from 'vitest'
 
 import { registerDidcommModuleEvents } from '../src/events/didcommModuleEvents'
 import { ChatPlugin } from '../src/nestjs/ChatPlugin'
@@ -11,6 +12,7 @@ function fakeAgent(register: (agent: unknown) => void = registerDidcommModuleEve
   const handlers = new Map<string, Handler>()
   const middlewares: Middleware[] = []
   const emitted: Emitted[] = []
+  const requestUserProfile = vi.fn()
   const agent = {
     context: {},
     events: {
@@ -20,10 +22,12 @@ function fakeAgent(register: (agent: unknown) => void = registerDidcommModuleEve
     didcomm: {
       registerMessageHandlerMiddleware: (middleware: Middleware) => middlewares.push(middleware),
     },
+    modules: { userProfile: { requestUserProfile } },
   }
   register(agent)
   return {
     emitted,
+    requestUserProfile,
     emit: (type: string, payload: unknown) => handlers.get(type)?.({ payload }),
     process: (context: unknown) => middlewares[0](context, async () => {}),
   }
@@ -124,12 +128,39 @@ describe('chat module events', () => {
     expect(emitted).toHaveLength(0)
   })
 
+  it('emits a received profile request with its thread and parent thread', async () => {
+    const { emitted, process } = fakeAgent()
+
+    await process({
+      connection: { id: 'conn-1' },
+      message: {
+        type: 'https://didcomm.org/user-profile/1.0/request-profile',
+        threadId: 'request-1',
+        thread: { parentThreadId: 'flow-1' },
+        query: ['displayName'],
+      },
+    })
+
+    expect(emitted).toEqual([
+      {
+        type: 'didcomm.user-profile.request-profile-received',
+        data: {
+          connectionId: 'conn-1',
+          threadId: 'request-1',
+          parentThreadId: 'flow-1',
+          query: ['displayName'],
+        },
+      },
+    ])
+  })
+
   it('emits a received profile from the module event, with the picture resolved', () => {
     const { emitted, emit } = fakeAgent()
 
     emit('DidCommConnectionProfileUpdated', {
       connection: { id: 'conn-1' },
       threadId: 't-9',
+      parentThreadId: 'flow-1',
       sendBackYoursRequested: true,
       profile: {
         displayName: 'Alice',
@@ -143,6 +174,7 @@ describe('chat module events', () => {
         data: {
           connectionId: 'conn-1',
           threadId: 't-9',
+          parentThreadId: 'flow-1',
           sendBackYours: true,
           profile: {
             displayName: 'Alice',
@@ -151,6 +183,52 @@ describe('chat module events', () => {
         },
       },
     ])
+  })
+
+  it('emits a received media request with the thread the share must answer', async () => {
+    const { emitted, process } = fakeAgent()
+
+    await process({
+      connection: { id: 'conn-1' },
+      message: {
+        type: 'https://didcomm.org/media-sharing/1.0/request-media',
+        threadId: 'request-1',
+        thread: { parentThreadId: 'flow-1' },
+        description: 'send me the photo',
+        itemIds: ['i-1'],
+      },
+    })
+
+    expect(emitted).toEqual([
+      {
+        type: 'didcomm.media-sharing.request-media-received',
+        data: {
+          connectionId: 'conn-1',
+          threadId: 'request-1',
+          parentThreadId: 'flow-1',
+          description: 'send me the photo',
+          itemIds: ['i-1'],
+        },
+      },
+    ])
+  })
+
+  it('emits a shared media record with the request that the share answers as its parent thread', () => {
+    const { emitted, emit } = fakeAgent()
+
+    emit('DidCommMediaSharingStateChangedEvent', {
+      mediaSharingRecord: {
+        connectionId: 'conn-1',
+        role: 'receiver',
+        state: 'media-shared',
+        threadId: 'share-thread-2',
+        parentThreadId: 'request-1',
+        description: 'the photo',
+        items: [{ id: 'i-1', uri: 'https://media.example/1', mimeType: 'image/png' }],
+      },
+    })
+
+    expect(emitted[0].data).toMatchObject({ threadId: 'share-thread-2', parentThreadId: 'request-1' })
   })
 
   it('emits a shared media record with the thread id of an unsolicited share', () => {
@@ -174,6 +252,7 @@ describe('chat module events', () => {
         data: {
           connectionId: 'conn-1',
           threadId: 'share-thread-1',
+          parentThreadId: undefined,
           description: 'a photo',
           items: [{ id: 'i-1', uri: 'https://media.example/1', mimeType: 'image/png' }],
         },
@@ -193,5 +272,21 @@ describe('chat module events', () => {
     })
 
     expect(emitted.map(event => event.type)).toEqual(['didcomm.receipts.message-receipts-received'])
+  })
+
+  it('requests the profile of the peer when a connection completes, and in no other state', async () => {
+    const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+    const { emit, requestUserProfile } = fakeAgent(agent =>
+      ChatPlugin().registerEvents?.(agent as never, logger as never),
+    )
+
+    await emit(DidCommConnectionEventTypes.DidCommConnectionStateChanged, {
+      connectionRecord: { id: 'conn-2', state: DidCommDidExchangeState.RequestReceived },
+    })
+    await emit(DidCommConnectionEventTypes.DidCommConnectionStateChanged, {
+      connectionRecord: { id: 'conn-1', state: DidCommDidExchangeState.Completed },
+    })
+
+    expect(requestUserProfile.mock.calls).toEqual([[{ connectionId: 'conn-1' }]])
   })
 })
