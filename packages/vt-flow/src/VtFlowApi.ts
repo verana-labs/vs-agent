@@ -478,9 +478,11 @@ export class VtFlowApi {
       credentialExchangeRecordId,
     )) as DidCommOfferCredentialV2Message | null
     const format = offerMessage?.formats.find(format => format.format === DATA_INTEGRITY_OFFER_FORMAT)
-    const offer = format && offerMessage?.getOfferAttachmentById(format.attachmentId)?.getDataAsJson<{
-      credential?: { issuer?: string }
-    }>()
+    const offer =
+      format &&
+      offerMessage?.getOfferAttachmentById(format.attachmentId)?.getDataAsJson<{
+        credential?: { issuer?: string }
+      }>()
     const issuerId = typeof offer?.credential?.issuer === 'string' ? offer.credential.issuer : undefined
     if (!issuerId) {
       throw new CredoError(`Credential offer for '${credentialExchangeRecordId}' has no issuer DID`)
@@ -492,12 +494,16 @@ export class VtFlowApi {
     const assertionMethods = issuerDidDocument.findVerificationMethodsByPurpose(['assertionMethod'])
     const issuerVerificationMethod =
       cryptosuite === 'mldsa44-jcs-2024'
-        ? assertionMethods.find(method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'))
+        ? assertionMethods.find(
+            method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
+          )
         : assertionMethods.find(method =>
             ['Ed25519VerificationKey2020', 'Ed25519VerificationKey2018'].includes(method.type),
           )
     if (!issuerVerificationMethod) {
-      throw new CredoError(`Issuer DID '${issuerId}' has no verification method for cryptosuite '${cryptosuite}'`)
+      throw new CredoError(
+        `Issuer DID '${issuerId}' has no verification method for cryptosuite '${cryptosuite}'`,
+      )
     }
 
     return issuerVerificationMethod.id
@@ -549,7 +555,8 @@ export class VtFlowApi {
                 (await this.getIssuerVerificationMethod(
                   protocol,
                   credentialExchangeRecord.id,
-                  options.credentialFormats?.dataIntegrity.cryptosuite ?? this.config.dataIntegrityCryptosuite,
+                  options.credentialFormats?.dataIntegrity.cryptosuite ??
+                    this.config.dataIntegrityCryptosuite,
                 )),
               cryptosuite:
                 options.credentialFormats?.dataIntegrity.cryptosuite ?? this.config.dataIntegrityCryptosuite,

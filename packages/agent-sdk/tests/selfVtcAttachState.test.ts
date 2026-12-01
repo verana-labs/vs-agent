@@ -72,6 +72,9 @@ function agentAfterRealCredential(integrityData: string) {
       set: (k: string, v: unknown) => {
         store[k] = v
       },
+      delete: (k: string) => {
+        delete store[k]
+      },
     },
   }
   return {

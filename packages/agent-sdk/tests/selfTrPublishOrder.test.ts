@@ -73,6 +73,7 @@ function makeAgent() {
     metadata: {
       get: (key: string) => metadata.get(key),
       set: (key: string, value: Record<string, unknown>) => metadata.set(key, value),
+      delete: (key: string) => metadata.delete(key),
     },
   }
   // the write point reads the stored record back to see what changed, so the repository keeps a JSON
@@ -144,40 +145,51 @@ describe('publishSelfIssuedEcsPresentation beforePublish step', () => {
     const { agent, metadata, repositoryUpdate } = makeAgent()
     const beforePublish = vi.fn(async (vp: any) => {
       expect(vp.verifiableCredential[0]).toBeDefined()
-      expect(repositoryUpdate).not.toHaveBeenCalled()
+      expect(metadata.get('_vt/vtc')).toBeUndefined()
+      expect(metadata.get('_vt/vtc-pending')?.[JSC_URL]).toBeDefined()
     })
 
     await publish(agent, beforePublish)
 
     expect(beforePublish).toHaveBeenCalledTimes(1)
-    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
     expect(metadata.get('_vt/vtc')?.[JSC_URL]).toBeDefined()
+    expect(metadata.get('_vt/vtc-pending')).toBeUndefined()
   })
 
-  it('keeps the presentation unpublished when the step fails', async () => {
+  it('persists the signed presentation before anchoring and reuses it when anchoring is retried', async () => {
     const { agent, metadata, repositoryUpdate, didsUpdate } = makeAgent()
-    const beforePublish = vi.fn(async () => {
-      throw new Error('chain is unreachable')
+    const presentations: unknown[] = []
+    const beforePublish = vi.fn(async (vp: unknown) => {
+      presentations.push(vp)
+      if (presentations.length === 1) throw new Error('chain is unreachable')
     })
 
     await expect(publish(agent, beforePublish)).rejects.toThrow('chain is unreachable')
-    expect(repositoryUpdate).not.toHaveBeenCalled()
+    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
     expect(didsUpdate).not.toHaveBeenCalled()
     expect(metadata.get('_vt/vtc')).toBeUndefined()
+    expect(metadata.get('_vt/vtc-pending')?.[JSC_URL]).toBeDefined()
+
+    await publish(agent, beforePublish)
+
+    expect(beforePublish).toHaveBeenCalledTimes(2)
+    expect(presentations[1]).toBe(presentations[0])
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(metadata.get('_vt/vtc')?.[JSC_URL]).toBeDefined()
+    expect(metadata.get('_vt/vtc-pending')).toBeUndefined()
   })
 
   it('regenerates when claims change, and skips when they do not', async () => {
-    // beforePublish always fires, cache hit or not (it's how a failed publish retries), so
-    // regeneration is observed via repositoryUpdate: it only runs when content actually changes.
     const { agent, repositoryUpdate } = makeAgent()
     const beforePublish = vi.fn(async () => {})
 
     await publish(agent, beforePublish)
-    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
 
     // Same claims again: cache hit, no regeneration.
     await publish(agent, beforePublish)
-    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
 
     // A changed claim must invalidate the cache and regenerate.
     const changed: EcsClaims = {
@@ -195,7 +207,7 @@ describe('publishSelfIssuedEcsPresentation beforePublish step', () => {
       changed,
       beforePublish,
     )
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
   })
 
   it('takes validUntil from the effective_until of the ISSUER entry, and leaves it out without one', async () => {
@@ -252,7 +264,7 @@ describe('publishSelfIssuedEcsPresentation beforePublish step', () => {
     await expect(publishOrg(agent, ecsSchemas, beforePublish)).rejects.toThrow('requires validUntil')
 
     expect(beforePublish).not.toHaveBeenCalled()
-    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
     expect(storedEntry(metadata, orgJsc).credential.validUntil).toBe('2027-09-25T10:00:00Z')
   })
 })
@@ -289,6 +301,18 @@ describe('stored self-issued VTC revalidation', () => {
     expect(didsUpdate).not.toHaveBeenCalled()
   })
 
+  it('rebuilds when the stored proof uses a different cryptosuite', async () => {
+    const { agent, metadata, repositoryUpdate } = makeAgent()
+
+    await publish(agent, beforePublish)
+    storedEntry(metadata, JSC_URL).credential.proof.cryptosuite = 'mldsa44-jcs-2024'
+
+    await publish(agent, beforePublish)
+
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
+    expect(storedEntry(metadata, JSC_URL).credential.proof.cryptosuite).toBe('eddsa-jcs-2022')
+  })
+
   it('rebuilds when the proof names a verification method the DID Document no longer asserts', async () => {
     const { agent, metadata, repositoryUpdate } = makeAgent()
 
@@ -297,7 +321,7 @@ describe('stored self-issued VTC revalidation', () => {
 
     await publish(agent, beforePublish)
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential.proof.verificationMethod).toBe(`${DID}#key-1`)
   })
 
@@ -311,7 +335,7 @@ describe('stored self-issued VTC revalidation', () => {
 
     await publish(agent, beforePublish)
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential['@context'][0]).toBe(
       'https://www.w3.org/ns/credentials/v2',
     )
@@ -326,7 +350,7 @@ describe('stored self-issued VTC revalidation', () => {
 
     await publish(agent, beforePublish)
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential.credentialSchema.id).toBe(JSC_URL)
   })
 
@@ -335,11 +359,11 @@ describe('stored self-issued VTC revalidation', () => {
 
     await publish(agent, beforePublish, JSC_URL, '2027-09-25T10:00:00Z')
     await publish(agent, beforePublish, JSC_URL, '2027-09-25T10:00:00Z')
-    expect(repositoryUpdate).toHaveBeenCalledTimes(1)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
 
     await publish(agent, beforePublish, JSC_URL, '2028-09-25T10:00:00Z')
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential.validUntil).toBe('2028-09-25T10:00:00Z')
   })
 
@@ -351,7 +375,7 @@ describe('stored self-issued VTC revalidation', () => {
 
     await publish(agent, beforePublish)
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential.issuer).toBe(DID)
   })
 
@@ -398,11 +422,11 @@ describe('stored self-issued VTC revalidation', () => {
     storedEntry(metadata, JSC_URL).credential.id = DID
 
     await publish(agent, beforePublish)
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
     expect(storedEntry(metadata, JSC_URL).credential.id).toBe(`${DID}#schemas-5-vtc`)
 
     await publish(agent, beforePublish)
-    expect(repositoryUpdate).toHaveBeenCalledTimes(2)
+    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
   })
 })
 
