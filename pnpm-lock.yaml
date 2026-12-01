@@ -28,8 +28,8 @@ catalogs:
 overrides:
   '@types/node': 22.19.0
   tsyringe: 4.8.0
-  '@hyperledger/anoncreds-nodejs': 0.5.0
-  '@hyperledger/anoncreds-shared': 0.5.0
+  '@hyperledger/anoncreds-nodejs': 0.6.0
+  '@hyperledger/anoncreds-shared': 0.6.0
   libphonenumber-js: ^1.12.33
   '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258
   '@credo-ts/askar': 0.8.0-alpha-20261128092258
@@ -85,7 +85,7 @@ importers:
     dependencies:
       '@credo-ts/anoncreds':
         specifier: 0.8.0-alpha-20261128092258
-        version: 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2)
+        version: 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2)
       '@credo-ts/askar':
         specifier: 0.8.0-alpha-20261128092258
         version: 0.8.0-alpha-20261128092258(@openwallet-foundation/askar-shared@0.7.1)(typescript@5.7.2)
@@ -103,10 +103,10 @@ importers:
         version: 0.8.0-alpha-20261128092258(typescript@5.7.2)
       '@credo-ts/webvh':
         specifier: 0.8.0-alpha-20261128092258
-        version: 0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2))(typescript@5.7.2)
+        version: 0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2))(typescript@5.7.2)
       '@hyperledger/anoncreds-nodejs':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@nestjs/common':
         specifier: ^10.0.0
         version: 10.4.18(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.1.14)(rxjs@7.8.2)
@@ -136,7 +136,7 @@ importers:
         version: link:../../packages/agent-sdk
       credo-ts-didweb-anoncreds:
         specifier: 0.0.2-alpha.5
-        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.7.2))
+        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.7.2))
       didwebvh-ts:
         specifier: ^2.8.0
         version: 2.8.0
@@ -446,7 +446,7 @@ importers:
         version: 0.39.0
       '@credo-ts/anoncreds':
         specifier: 0.8.0-alpha-20261128092258
-        version: 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3)
+        version: 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3)
       '@credo-ts/askar':
         specifier: 0.8.0-alpha-20261128092258
         version: 0.8.0-alpha-20261128092258(@openwallet-foundation/askar-shared@0.7.1)(typescript@5.8.3)
@@ -461,10 +461,10 @@ importers:
         version: 0.8.0-alpha-20261128092258(typescript@5.8.3)
       '@credo-ts/webvh':
         specifier: 0.8.0-alpha-20261128092258
-        version: 0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3))(typescript@5.8.3)
+        version: 0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3))(typescript@5.8.3)
       '@hyperledger/anoncreds-nodejs':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@nestjs/common':
         specifier: ^10.0.0
         version: 10.4.18(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -506,7 +506,7 @@ importers:
         version: 0.11.0
       credo-ts-didweb-anoncreds:
         specifier: 0.0.2-alpha.5
-        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.8.3))
+        version: 0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.8.3))
       didwebvh-ts:
         specifier: ^2.8.0
         version: 2.8.0
@@ -1033,7 +1033,7 @@ packages:
     resolution: {integrity: sha512-oMeYS6PhXgQWD1ZOhxpeErqxo0I0k9/YavB5O+IWVabDXcwlZcWe0r0ALWWLCn7clxsEsHI8bb4i5Dz3Xuqtpg==}
     peerDependencies:
       '@credo-ts/didcomm': 0.8.0-alpha-20261128092258
-      '@hyperledger/anoncreds-shared': 0.5.0
+      '@hyperledger/anoncreds-shared': 0.6.0
     peerDependenciesMeta:
       '@credo-ts/didcomm':
         optional: true
@@ -1480,12 +1480,12 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  '@hyperledger/anoncreds-nodejs@0.5.0':
-    resolution: {integrity: sha512-g2LYOrdw/6LqqQ3nW1Nw3uSxeGJXrzWzo/JwaXP9V6pU3Bpb9jd0Bthle1+YetSFazj7DuNA/usFUdWdPYBKQQ==}
+  '@hyperledger/anoncreds-nodejs@0.6.0':
+    resolution: {integrity: sha512-3j86v0dqTUtFIo8aD8vNf4bInRA27QKk7l+AGUI8WY53dbF4CsOLqUCAwpfXITfh9y+xyTlfOXNOiEoOMdO60g==}
     engines: {node: '>= 22.12'}
 
-  '@hyperledger/anoncreds-shared@0.5.0':
-    resolution: {integrity: sha512-dduy1EqIYyxGC3/oTlrC7kqdAy0CJXpGklB8i4U4BMHjn91EvNvBmLLOwNvPqNIwaTDvpfJM4uY1933HvRPH1A==}
+  '@hyperledger/anoncreds-shared@0.6.0':
+    resolution: {integrity: sha512-GK/Dejc4S3u6/Pb2fXdBrVVthA+klL3uVXJwC8G2qkHKC0A8gufDhm9BR5kGRcccC3ruyfiYzhVo2SmoVaO5Mw==}
 
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
@@ -5666,11 +5666,11 @@ snapshots:
 
   '@cosmjs/utils@0.39.0': {}
 
-  '@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2)':
+  '@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2)':
     dependencies:
       '@astronautlabs/jsonpath': 1.1.2
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.7.2)
-      '@hyperledger/anoncreds-shared': 0.5.0
+      '@hyperledger/anoncreds-shared': 0.6.0
       '@sphereon/pex-models': 2.3.2
       class-transformer: 0.5.1
       class-validator: 0.14.3
@@ -5682,11 +5682,11 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3)':
+  '@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3)':
     dependencies:
       '@astronautlabs/jsonpath': 1.1.2
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.8.3)
-      '@hyperledger/anoncreds-shared': 0.5.0
+      '@hyperledger/anoncreds-shared': 0.6.0
       '@sphereon/pex-models': 2.3.2
       class-transformer: 0.5.1
       class-validator: 0.14.3
@@ -6005,7 +6005,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@credo-ts/webvh@0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2))(typescript@5.7.2)':
+  '@credo-ts/webvh@0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2))(typescript@5.7.2)':
     dependencies:
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.7.2)
       class-transformer: 0.5.1
@@ -6014,12 +6014,12 @@ snapshots:
       json-canonicalize: 3.0.1
       tsyringe: 4.8.0
     optionalDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2)
+      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  '@credo-ts/webvh@0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3))(typescript@5.8.3)':
+  '@credo-ts/webvh@0.8.0-alpha-20261128092258(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3))(typescript@5.8.3)':
     dependencies:
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.8.3)
       class-transformer: 0.5.1
@@ -6028,7 +6028,7 @@ snapshots:
       json-canonicalize: 3.0.1
       tsyringe: 4.8.0
     optionalDependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3)
+      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3)
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -6246,12 +6246,12 @@ snapshots:
       protobufjs: 7.6.4
       yargs: 17.7.2
 
-  '@hyperledger/anoncreds-nodejs@0.5.0':
+  '@hyperledger/anoncreds-nodejs@0.6.0':
     dependencies:
-      '@hyperledger/anoncreds-shared': 0.5.0
+      '@hyperledger/anoncreds-shared': 0.6.0
       koffi: 3.4.0
 
-  '@hyperledger/anoncreds-shared@0.5.0':
+  '@hyperledger/anoncreds-shared@0.6.0':
     dependencies:
       tar: 7.5.24
 
@@ -8119,16 +8119,16 @@ snapshots:
 
   create-require@1.1.1: {}
 
-  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.7.2)):
+  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.7.2)):
     dependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.7.2)
+      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.7.2))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.7.2)
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.7.2)
       canonicalize: 2.1.0
       query-string: 9.3.1
 
-  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.8.3)):
+  credo-ts-didweb-anoncreds@0.0.2-alpha.5(@credo-ts/anoncreds@0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3))(@credo-ts/core@0.8.0-alpha-20261128092258(typescript@5.8.3)):
     dependencies:
-      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.5.0)(typescript@5.8.3)
+      '@credo-ts/anoncreds': 0.8.0-alpha-20261128092258(@credo-ts/didcomm@0.8.0-alpha-20261128092258(typescript@5.8.3))(@hyperledger/anoncreds-shared@0.6.0)(typescript@5.8.3)
       '@credo-ts/core': 0.8.0-alpha-20261128092258(typescript@5.8.3)
       canonicalize: 2.1.0
       query-string: 9.3.1
