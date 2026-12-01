@@ -481,10 +481,11 @@ export class VtFlowApi {
     const offer =
       format &&
       offerMessage?.getOfferAttachmentById(format.attachmentId)?.getDataAsJson<{
-        credential?: { issuer?: string }
+        credential?: { issuer?: string | { id?: string } }
       }>()
-    const issuerId = typeof offer?.credential?.issuer === 'string' ? offer.credential.issuer : undefined
-    if (!issuerId) {
+    const issuer = offer?.credential?.issuer
+    const issuerId = typeof issuer === 'string' ? issuer : issuer?.id
+    if (typeof issuerId !== 'string' || issuerId.length === 0) {
       throw new CredoError(`Credential offer for '${credentialExchangeRecordId}' has no issuer DID`)
     }
 

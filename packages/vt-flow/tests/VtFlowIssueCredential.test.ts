@@ -27,6 +27,7 @@ const buildApi = (
   options: VtFlowModuleConfigOptions,
   exchangeState = DidCommCredentialState.RequestReceived,
   flow: Record<string, unknown> = {},
+  issuer: string | { id: string } = 'did:example:issuer',
 ) => {
   const sendMessage = vi.fn(async () => undefined)
   const setCredentialDigest = vi.fn(async () => undefined)
@@ -49,7 +50,7 @@ const buildApi = (
     findOfferMessage: vi.fn(async () => ({
       formats: [{ format: 'didcomm/w3c-di-vc-offer@v0.1', attachmentId: 'offer-1' }],
       getOfferAttachmentById: () => ({
-        getDataAsJson: () => ({ credential: { issuer: 'did:example:issuer' } }),
+        getDataAsJson: () => ({ credential: { issuer } }),
       }),
     })),
   }
@@ -103,6 +104,24 @@ describe('issueCredentialForSession', () => {
 
   it('signs with the module cryptosuite, which RFC 0809 leaves to the issuer', async () => {
     const { api, protocol } = buildApi({})
+
+    await issue(api).catch(() => undefined)
+
+    expect(protocol.acceptRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        credentialFormats: {
+          dataIntegrity: {
+            issuerVerificationMethod: 'did:example:issuer#signing-key',
+            cryptosuite: 'eddsa-jcs-2022',
+          },
+        },
+      }),
+    )
+  })
+
+  it('resolves an object-form issuer to its DID id', async () => {
+    const { api, protocol } = buildApi({}, undefined, {}, { id: 'did:example:issuer' })
 
     await issue(api).catch(() => undefined)
 
