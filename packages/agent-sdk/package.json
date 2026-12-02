@@ -48,7 +48,7 @@
     "@nestjs/swagger": "^8.0.7",
     "@openwallet-foundation/askar-nodejs": "^0.7.1",
     "@verana-labs/credo-ts-didcomm-vt-flow": "workspace:*",
-    "@verana-labs/verana-types": "0.10.2",
+    "@verana-labs/verana-types": "0.10.8",
     "@verana-labs/verre": "0.4.2",
     "@verana-labs/vs-agent-model": "workspace:*",
     "ajv": "^8.17.1",
