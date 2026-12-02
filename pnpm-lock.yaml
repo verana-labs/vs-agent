@@ -123,8 +123,8 @@ importers:
         specifier: 0.8.0-alpha-20261124202117
         version: 0.8.0-alpha-20261124202117
       '@verana-labs/verre':
-        specifier: 0.4.2-dev.2
-        version: 0.4.2-dev.2(web-streams-polyfill@3.3.3)
+        specifier: 0.4.2
+        version: 0.4.2(web-streams-polyfill@3.3.3)
       '@verana-labs/vs-agent-model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -161,13 +161,6 @@ importers:
       yargs:
         specifier: ^17.3.1
         version: 17.7.2
-    optionalDependencies:
-      '@verana-labs/vs-agent-plugin-chat':
-        specifier: workspace:*
-        version: link:../../packages/plugin-chat
-      '@verana-labs/vs-agent-plugin-mrtd':
-        specifier: workspace:*
-        version: link:../../packages/plugin-mrtd
     devDependencies:
       '@credo-ts/didcomm-user-profile':
         specifier: 'catalog:'
@@ -208,6 +201,13 @@ importers:
       ts-node-dev:
         specifier: ^2.0.0
         version: 2.0.0(@types/node@22.19.0)(typescript@5.7.2)
+    optionalDependencies:
+      '@verana-labs/vs-agent-plugin-chat':
+        specifier: workspace:*
+        version: link:../../packages/plugin-chat
+      '@verana-labs/vs-agent-plugin-mrtd':
+        specifier: workspace:*
+        version: link:../../packages/plugin-mrtd
 
   apps/vs-agent-ui:
     dependencies:
@@ -481,8 +481,8 @@ importers:
         specifier: 0.10.2
         version: 0.10.2(@cosmjs/proto-signing@0.39.0)(@cosmjs/stargate@0.39.0)
       '@verana-labs/verre':
-        specifier: 0.4.2-dev.2
-        version: 0.4.2-dev.2(web-streams-polyfill@3.3.3)
+        specifier: 0.4.2
+        version: 0.4.2(web-streams-polyfill@3.3.3)
       '@verana-labs/vs-agent-model':
         specifier: workspace:*
         version: link:../model
@@ -2378,8 +2378,8 @@ packages:
       '@cosmjs/proto-signing': ^0.32.3
       '@cosmjs/stargate': ^0.32.3
 
-  '@verana-labs/verre@0.4.2-dev.2':
-    resolution: {integrity: sha512-YSoLyI9a8/ogZ2zR4IVtieUQ34g5E1LfJL16w2kwRJdbv+oWM7+P7rIi6Pc5NAsGRSPZ6QfpUSXnPVEOlQpa3A==}
+  '@verana-labs/verre@0.4.2':
+    resolution: {integrity: sha512-l7hMRVm4Mw/QBTb2Gd47NDu+2qzi4iSWXuZ9AFQD4iuMw7aY84LbtkujzdW0Yy6UjmwGs7wDENd9Zk3u7O0Zvw==}
     engines: {node: '>= 18'}
 
   '@verifiables/request-converter@0.2.0':
@@ -3738,10 +3738,6 @@ packages:
     resolution: {integrity: sha512-CasD9OCEQSFIam2U8efFK81Yeg8vNMTBUqtMOHlrcWQHqUX3HeCl9Dr31u4toV7emlH8Mymk5+9p0lL6mKb/Xw==}
     engines: {node: '>=14.16'}
 
-  ky@1.14.2:
-    resolution: {integrity: sha512-q3RBbsO5A5zrPhB6CaCS8ZUv+NWCXv6JJT4Em0i264G9W0fdPB8YRfnnEi7Dm7X7omAkBIPojzYJ2D1oHTHqug==}
-    engines: {node: '>=18'}
-
   ky@1.14.3:
     resolution: {integrity: sha512-9zy9lkjac+TR1c2tG+mkNSVlyOpInnWdSMiue4F+kq8TwJSgv6o8jhLRg8Ho6SnZ9wOYUq/yozts9qQCfk7bIw==}
     engines: {node: '>=18'}
@@ -5012,10 +5008,6 @@ packages:
     resolution: {integrity: sha512-raqeBD6NQK4SkWhQzeYKd1KmIG6dllBOTt55Rmkt4HtI9mwdWtJljnrXjAFUBLTSN67HWrOIZ3EPF4kjUw80Bg==}
     engines: {node: '>=14.0'}
 
-  undici@6.21.3:
-    resolution: {integrity: sha512-gBLkYIlEnSp8pFbT64yFgGE6UIB9tAkhukC23PmMDCe5Nd+cRqKxSjw5y54MK2AZMgZfJWMaNE4nYUHgi1XEOw==}
-    engines: {node: '>=18.17'}
-
   undici@6.29.1:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
@@ -6078,8 +6070,8 @@ snapshots:
 
   '@digitalcredentials/http-client@5.0.4':
     dependencies:
-      ky: 1.14.2
-      undici: 6.21.3
+      ky: 1.14.3
+      undici: 6.29.1
 
   '@digitalcredentials/jsonld@9.0.0':
     dependencies:
@@ -7427,12 +7419,13 @@ snapshots:
       long: 5.3.2
       protobufjs: 7.2.6
 
-  '@verana-labs/verre@0.4.2-dev.2(web-streams-polyfill@3.3.3)':
+  '@verana-labs/verre@0.4.2(web-streams-polyfill@3.3.3)':
     dependencies:
       '@digitalcredentials/jsonld': 9.0.0
-      '@noble/curves': 2.0.1
+      '@noble/curves': 2.4.0
       '@noble/hashes': 1.8.0
-      '@scure/base': 2.0.0
+      '@noble/post-quantum': 0.7.1
+      '@scure/base': 2.4.0
       ajv: 8.17.1
       ajv-formats: 3.0.1(ajv@8.17.1)
       canonicalize: 2.1.0
@@ -9011,8 +9004,6 @@ snapshots:
 
   ky@0.33.3: {}
 
-  ky@1.14.2: {}
-
   ky@1.14.3: {}
 
   lazystream@1.0.1:
@@ -10352,8 +10343,6 @@ snapshots:
   undici@5.29.0:
     dependencies:
       '@fastify/busboy': 2.1.1
-
-  undici@6.21.3: {}
 
   undici@6.29.1: {}
 
