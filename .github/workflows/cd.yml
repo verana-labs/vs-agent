@@ -13,6 +13,14 @@ on:
         description: "Release tag to (re)announce on Discord, e.g. v1.2.0. Leave empty to skip."
         required: false
         type: string
+      republish_tag:
+        description: "Publish again the Docker images and Helm charts of an existing stable release whose publication did not finish, e.g. v2.0.0. Builds from the tag, not from the selected branch; never publishes npm; moves the floating pointers as the release itself would have, and announces it on Discord once published. Leave empty to skip."
+        required: false
+        type: string
+      republish_images:
+        description: "With republish_tag: comma-separated images to rebuild (vs-agent, vs-agent-mrtd, vs-agent-demo-chatbot-backend). Leave empty to rebuild all of them. The Helm charts are always published."
+        required: false
+        type: string
 
 permissions:
   id-token: write   # Required for OIDC
@@ -29,9 +37,10 @@ jobs:
       # on main this resolves to 'main', matching the reusable workflow's default.
       prerelease-branch: ${{ github.ref_name }}
 
-  # Single source of truth for what gets published. Both the push path (semantic-release, via
-  # resolve-version) and the manual path (workflow_dispatch on any branch) funnel through here,
-  # so the docker / helm / npm-publish jobs below stay identical for both.
+  # Single source of truth for what gets published. The push path (semantic-release, via
+  # resolve-version), the manual path (workflow_dispatch on any branch) and the republish path
+  # (workflow_dispatch of an existing stable tag) funnel through here, so the docker / helm /
+  # npm-publish jobs below stay identical for all of them.
   version:
     needs: [resolve-version]
     # resolve-version is skipped on workflow_dispatch; this still needs to run.
@@ -48,6 +57,10 @@ jobs:
       is-latest: ${{ steps.resolve.outputs.is-latest }}
       is-latest-major: ${{ steps.resolve.outputs.is-latest-major }}
       npm-dist-tag: ${{ steps.resolve.outputs.npm-dist-tag }}
+      # Republish path only: the tag to build from, and the images to rebuild (empty: all).
+      ref: ${{ steps.resolve.outputs.ref }}
+      republish: ${{ steps.resolve.outputs.republish }}
+      images: ${{ steps.resolve.outputs.images }}
     steps:
       # Tags decide who owns the floating pointers (see below); history is not needed.
       - name: Checkout
@@ -67,6 +80,8 @@ jobs:
           RELEASE_MINOR: ${{ needs.resolve-version.outputs.release-minor }}
           RELEASE_PATCH: ${{ needs.resolve-version.outputs.release-patch }}
           MANUAL_VERSION: ${{ inputs.publish_version }}
+          REPUBLISH_TAG: ${{ inputs.republish_tag }}
+          REPUBLISH_IMAGES: ${{ inputs.republish_images }}
         run: |
           set -euo pipefail
 
@@ -107,6 +122,71 @@ jobs:
               echo "is-latest-major=${IS_LATEST_MAJOR}"
               echo "npm-dist-tag="
             } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Republish: finish the publication of a stable release whose CD run did not complete
+          # (e.g. an Actions outage after npm was already published). The tag pins the code, and
+          # only an existing stable tag is accepted, so this can never squat a future release.
+          if [ -n "$REPUBLISH_TAG" ]; then
+            if [ -n "$MANUAL_VERSION" ]; then
+              echo "::error::Set either publish_version or republish_tag, not both."
+              exit 1
+            fi
+            if ! printf '%s' "$REPUBLISH_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+              echo "::error::'${REPUBLISH_TAG}' is not accepted. Expected a stable release tag, e.g. v2.0.0"
+              exit 1
+            fi
+            if ! git rev-parse -q --verify "refs/tags/${REPUBLISH_TAG}" > /dev/null; then
+              echo "::error::Tag '${REPUBLISH_TAG}' does not exist."
+              exit 1
+            fi
+
+            IMAGES=$(printf '%s' "$REPUBLISH_IMAGES" | tr -d '[:space:]')
+            for image in ${IMAGES//,/ }; do
+              case "$image" in
+                vs-agent|vs-agent-mrtd|vs-agent-demo-chatbot-backend) ;;
+                *) echo "::error::Unknown image '${image}'."; exit 1 ;;
+              esac
+            done
+
+            BASE="${REPUBLISH_TAG#v}"
+            MAJOR="${BASE%%.*}"
+            MINOR=$(printf '%s' "$BASE" | cut -d. -f2)
+            PATCH=$(printf '%s' "$BASE" | cut -d. -f3)
+
+            # Same floating-pointer rule as the push path, against the tags as they are now: a
+            # release that a newer one has overtaken in the meantime does not take them back.
+            stable_tags() {
+              git tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV
+            }
+            IS_LATEST=false
+            IS_LATEST_MAJOR=false
+            if [ "$(stable_tags | tail -1)" = "$REPUBLISH_TAG" ]; then
+              IS_LATEST=true
+            fi
+            if [ "$(stable_tags | grep -E "^v${MAJOR}\." | tail -1)" = "$REPUBLISH_TAG" ]; then
+              IS_LATEST_MAJOR=true
+            fi
+            echo "Highest stable tag: $(stable_tags | tail -1); republishing: ${REPUBLISH_TAG} (latest=${IS_LATEST}, latest-in-major=${IS_LATEST_MAJOR})"
+
+            {
+              echo "publish=true"
+              echo "release-type=stable"
+              echo "release-version=${REPUBLISH_TAG}"
+              echo "release-major=${MAJOR}"
+              echo "release-minor=${MINOR}"
+              echo "release-patch=${PATCH}"
+              echo "is-main=false"
+              echo "is-latest=${IS_LATEST}"
+              echo "is-latest-major=${IS_LATEST_MAJOR}"
+              echo "npm-dist-tag="
+              echo "ref=refs/tags/${REPUBLISH_TAG}"
+              echo "republish=true"
+              echo "images=${IMAGES}"
+            } >> "$GITHUB_OUTPUT"
+
+            echo "Republish of \`${REPUBLISH_TAG}\` (images: \`${IMAGES:-all}\`, Helm charts, no npm)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -170,10 +250,30 @@ jobs:
       RELEASE_PATCH: ${{ needs.version.outputs.release-patch }}
 
     steps:
+      # A republish can be limited to the images whose publication did not finish; the other
+      # matrix entries skip every step and still count as successful for the helm job.
+      - name: Select image
+        id: select
+        env:
+          IMAGES: ${{ needs.version.outputs.images }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          if [ -z "$IMAGES" ] || [[ ",${IMAGES}," == *",${IMAGE},"* ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "${IMAGE} is not selected for this republish."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 'ref' is the release tag on the republish path, empty (the triggering ref) otherwise.
       - name: Checkout
+        if: steps.select.outputs.build == 'true'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ needs.version.outputs.ref }}
 
       - name: Compute tags
+        if: steps.select.outputs.build == 'true'
         id: tags
         env:
           IS_MAIN: ${{ needs.version.outputs.is-main }}
@@ -222,12 +322,14 @@ jobs:
           } >> $GITHUB_OUTPUT
 
       - name: Docker login
+        if: steps.select.outputs.build == 'true'
         uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
         with:
           username: ${{ secrets.DOCKER_HUB_LOGIN }}
           password: ${{ secrets.DOCKER_HUB_PWD }}
 
       - name: Build & push ${{ matrix.image }}
+        if: steps.select.outputs.build == 'true'
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
           context: .
@@ -249,6 +351,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ needs.version.outputs.ref }}
 
       - name: Docker login
         uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
@@ -294,7 +398,8 @@ jobs:
 
   npm-publish:
     needs: [version]
-    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' }}
+    # A republished release already has its npm packages: npm never accepts a version twice.
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.version.outputs.republish != 'true' }}
     runs-on: ubuntu-latest
     env:
       RELEASE_TYPE: ${{ needs.version.outputs.release-type }}
