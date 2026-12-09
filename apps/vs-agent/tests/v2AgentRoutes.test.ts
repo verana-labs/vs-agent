@@ -16,22 +16,27 @@ const agent = {
   didcomm: { config: { endpoints: ['wss://agent.test/didcomm', 'https://agent.test/didcomm'] } },
 }
 
+async function createApp(cors: boolean | string[]): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [V2AgentController],
+    providers: [
+      VsAgentService,
+      { provide: 'VSAGENT', useValue: agent },
+      { provide: BOOTSTRAP_STATE, useValue: new BootstrapState() },
+    ],
+  }).compile()
+
+  const app = moduleRef.createNestApplication()
+  commonAppConfig(app, cors, true, false)
+  await app.init()
+  return app
+}
+
 describe('v2 agent routes', () => {
   let app: INestApplication
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [V2AgentController],
-      providers: [
-        VsAgentService,
-        { provide: 'VSAGENT', useValue: agent },
-        { provide: BOOTSTRAP_STATE, useValue: new BootstrapState() },
-      ],
-    }).compile()
-
-    app = moduleRef.createNestApplication()
-    commonAppConfig(app, false, true, false)
-    await app.init()
+    app = await createApp(false)
   })
 
   afterAll(async () => {
@@ -47,5 +52,61 @@ describe('v2 agent routes', () => {
       endpoints: ['wss://agent.test/didcomm', 'https://agent.test/didcomm'],
       version: AGENT_VERSION,
     })
+  })
+})
+
+describe('CORS origin allowlist', () => {
+  const listedOrigin = 'https://app.example.io'
+  let app: INestApplication
+
+  beforeAll(async () => {
+    app = await createApp([listedOrigin])
+  })
+
+  afterAll(async () => {
+    await app?.close()
+  })
+
+  it('reflects a listed origin', async () => {
+    const response = await request(app.getHttpServer()).get('/v2/agent/info').set('Origin', listedOrigin)
+
+    expect(response.status).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBe(listedOrigin)
+    expect(response.headers.vary).toContain('Origin')
+  })
+
+  it('sends no allow-origin header to an unlisted origin', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v2/agent/info')
+      .set('Origin', 'https://evil.example.io')
+
+    expect(response.status).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  it('answers the preflight of a listed origin with the Authorization header allowed', async () => {
+    const response = await request(app.getHttpServer())
+      .options('/v2/agent/info')
+      .set('Origin', listedOrigin)
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'Authorization')
+
+    expect(response.status).toBe(204)
+    expect(response.headers['access-control-allow-origin']).toBe(listedOrigin)
+    expect(response.headers['access-control-allow-headers']).toBe('Content-Type,Authorization')
+  })
+
+  it('enables no CORS for an empty allowlist', async () => {
+    const emptyApp = await createApp([])
+    try {
+      const response = await request(emptyApp.getHttpServer())
+        .options('/v2/agent/info')
+        .set('Origin', listedOrigin)
+        .set('Access-Control-Request-Method', 'GET')
+
+      expect(response.headers['access-control-allow-origin']).toBeUndefined()
+    } finally {
+      await emptyApp.close()
+    }
   })
 })

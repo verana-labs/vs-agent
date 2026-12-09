@@ -58,4 +58,26 @@ describe('validateAdminApiConfig', () => {
     const errors = validateAdminApiConfig({ ...base, trustedNetworks: ['10.0.0.0/8', 'nonsense'] })
     expect(errors).toEqual([expect.stringContaining("invalid CIDR block: 'nonsense'")])
   })
+
+  it('accepts bare http and https CORS origins', () => {
+    expect(
+      validateAdminApiConfig({
+        ...base,
+        corsOrigins: ['https://app.example.io', 'http://localhost:3000'],
+      }),
+    ).toEqual([])
+  })
+
+  it.each([
+    '*',
+    'https://app.example.io/',
+    'https://app.example.io/path',
+    'ftp://app.example.io',
+    'app.example.io',
+  ])('rejects the CORS origin %s', origin => {
+    const errors = validateAdminApiConfig({ ...base, corsOrigins: ['https://app.example.io', origin] })
+    expect(errors).toEqual([
+      expect.stringContaining(`ADMIN_API_CORS_ORIGINS contains an invalid origin: '${origin}'`),
+    ])
+  })
 })
