@@ -59,6 +59,7 @@ import {
   keyDerivationMethodMap,
   ADMIN_API_AUTH_MODE,
   ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
+  ADMIN_API_CORS_ORIGINS,
   ADMIN_API_PUBLIC_URL,
   ADMIN_API_TRUSTED_NETWORKS,
   ADMIN_V2_TAGS,
@@ -126,7 +127,14 @@ const AGENT_LOG_LEVEL = resolveLogLevel(AGENT_LOG_LEVEL_NAME, DEFAULT_AGENT_LOG_
 const ADMIN_API_LOG_LEVEL = resolveLogLevel(ADMIN_API_LOG_LEVEL_NAME, DEFAULT_ADMIN_API_LOG_LEVEL)
 
 export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) => {
-  const { port, cors, publicApiBaseUrl, nestPlugins = [], bootstrapState } = serverConfig
+  const {
+    port,
+    cors,
+    adminCorsOrigins = [],
+    publicApiBaseUrl,
+    nestPlugins = [],
+    bootstrapState,
+  } = serverConfig
 
   // Nest's global level governs the plain @nestjs/common loggers (the credo agent uses AGENT_LOG_LEVEL).
   const nestLogLevels = toNestLogLevels(ADMIN_API_LOG_LEVEL)
@@ -143,7 +151,7 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
     { logger: nestLogLevels },
   )
   adminApp.use(restrictDocsToTrustedPeers(trustedNetworks))
-  commonAppConfig(adminApp, cors, false, true, ADMIN_TAGS)
+  commonAppConfig(adminApp, adminCorsOrigins.length > 0 ? adminCorsOrigins : cors, false, true, ADMIN_TAGS)
   await adminApp.listen(port)
 
   // PublicModule-specific config
@@ -293,6 +301,7 @@ const run = async () => {
       publicUrl: ADMIN_API_PUBLIC_URL,
       allowedAccounts: ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
       trustedNetworks: ADMIN_API_TRUSTED_NETWORKS,
+      corsOrigins: ADMIN_API_CORS_ORIGINS,
     }),
   )
 
@@ -455,6 +464,7 @@ const run = async () => {
   const conf: ServerConfig = {
     port: ADMIN_API_PORT,
     cors: USE_CORS,
+    adminCorsOrigins: ADMIN_API_CORS_ORIGINS,
     logger: serverLogger,
     publicApiBaseUrl,
     endpoints,

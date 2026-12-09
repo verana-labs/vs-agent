@@ -45,7 +45,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | default "letsencrypt-prod" }}
-    nginx.ingress.kubernetes.io/enable-cors: "{{ .Values.ingress.private.enableCors | default "true" }}"
+    nginx.ingress.kubernetes.io/enable-cors: "{{ if .Values.adminApiCorsOrigins }}false{{ else }}{{ .Values.ingress.private.enableCors | default "true" }}{{ end }}"
     nginx.ingress.kubernetes.io/whitelist-source-range: "{{ .Values.ingress.private.whitelistSourceRange }}"
 spec:
   ingressClassName: nginx
@@ -247,6 +247,10 @@ spec:
             {{- if .Values.adminApiCorporationAllowedAccounts }}
             - name: ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS
               value: {{ .Values.adminApiCorporationAllowedAccounts | quote }}
+            {{- end }}
+            {{- if .Values.adminApiCorsOrigins }}
+            - name: ADMIN_API_CORS_ORIGINS
+              value: {{ .Values.adminApiCorsOrigins | quote }}
             {{- end }}
             {{- if or .Values.openid4vc.config .Values.openid4vc.existingSecret }}
             - name: OID4VC_CONFIG_FILE_LOCATION

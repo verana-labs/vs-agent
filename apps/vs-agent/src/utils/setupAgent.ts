@@ -244,7 +244,7 @@ export function buildOpenApiDocument(app: INestApplication, adminTags: Record<st
 
 export function commonAppConfig(
   app: INestApplication,
-  cors?: boolean,
+  cors?: boolean | string[],
   publicApp: boolean = false,
   serveSwagger: boolean = true,
   adminTags: Record<string, string> = {},
@@ -266,9 +266,10 @@ export function commonAppConfig(
   app.useGlobalFilters(new ErrorEnvelopeFilter(app.get(HttpAdapterHost).httpAdapter))
 
   // CORS
-  if (cors) {
+  const corsOrigin = cors === true ? '*' : Array.isArray(cors) && cors.length > 0 ? cors : undefined
+  if (corsOrigin) {
     app.enableCors({
-      origin: '*',
+      origin: corsOrigin,
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
       allowedHeaders: 'Content-Type,Authorization',
     })

@@ -5,6 +5,7 @@ export interface AdminApiConfig {
   publicUrl?: string
   allowedAccounts: string[]
   trustedNetworks: string[]
+  corsOrigins?: string[]
 }
 
 export function validateAdminApiConfig(config: AdminApiConfig): string[] {
@@ -13,14 +14,7 @@ export function validateAdminApiConfig(config: AdminApiConfig): string[] {
     errors.push(`ADMIN_API_AUTH_MODE must be 'internal' or 'corporation' (got '${config.authMode}')`)
   }
   if (config.publicUrl) {
-    let isBareHttpsOrigin = false
-    try {
-      const url = new URL(config.publicUrl)
-      isBareHttpsOrigin = url.protocol === 'https:' && url.origin === config.publicUrl
-    } catch {
-      isBareHttpsOrigin = false
-    }
-    if (!isBareHttpsOrigin) {
+    if (!isBareOrigin(config.publicUrl, ['https:'])) {
       errors.push(
         'ADMIN_API_PUBLIC_URL must be a single https:// origin (scheme + host + optional port, no trailing path)',
       )
@@ -46,5 +40,21 @@ export function validateAdminApiConfig(config: AdminApiConfig): string[] {
       errors.push(`ADMIN_API_TRUSTED_NETWORKS contains an invalid CIDR block: '${block}'`)
     }
   }
+  for (const origin of config.corsOrigins ?? []) {
+    if (!isBareOrigin(origin, ['http:', 'https:'])) {
+      errors.push(
+        `ADMIN_API_CORS_ORIGINS contains an invalid origin: '${origin}' (http:// or https:// scheme + host + optional port, no trailing path)`,
+      )
+    }
+  }
   return errors
+}
+
+function isBareOrigin(value: string, protocols: string[]): boolean {
+  try {
+    const url = new URL(value)
+    return protocols.includes(url.protocol) && url.origin === value
+  } catch {
+    return false
+  }
 }
