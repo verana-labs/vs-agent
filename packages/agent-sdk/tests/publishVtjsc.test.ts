@@ -17,6 +17,9 @@ const detachVtjscPublications = vi.fn(async (_agent: unknown, refs: readonly str
 const reattachVtjscPublication = vi.fn(async () => false)
 const rebindEcsCredentialSchema = vi.fn()
 const saveVtjscTypeMetadata = vi.fn(async () => true)
+const relinkTrustCredentials = vi.fn(
+  async (_agent: unknown, _isActive: (credentialId: string) => Promise<boolean>): Promise<string[]> => [],
+)
 
 vi.mock('../src/utils/trustCredentialStore', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/utils/trustCredentialStore')>()),
@@ -24,6 +27,8 @@ vi.mock('../src/utils/trustCredentialStore', async importOriginal => ({
   detachVtjscPublications: (...args: unknown[]) => detachVtjscPublications(args[0], args[1] as string[]),
   reattachVtjscPublication: (...args: unknown[]) => reattachVtjscPublication(...(args as [])),
   rebindEcsCredentialSchema: (...args: unknown[]) => rebindEcsCredentialSchema(...args),
+  relinkTrustCredentials: (agent: unknown, isActive: (credentialId: string) => Promise<boolean>) =>
+    relinkTrustCredentials(agent, isActive),
   saveVtjscTypeMetadata: (...args: unknown[]) => saveVtjscTypeMetadata(...(args as [])),
 }))
 
@@ -432,6 +437,102 @@ describe('reconcileVtjscPublications', () => {
 
     expect(detachVtjscPublications).not.toHaveBeenCalled()
     expect(Object.keys(agent.metadata)).toContain(schemaRef(11))
+  })
+
+  describe('the linked VP of a received credential', () => {
+    const holder = { id: 551, role: 6, did: AGENT_DID_WEB, revoked: undefined, slashed: undefined }
+
+    function agentWithFlows(flows: Record<string, unknown>[]) {
+      const findAllByQuery = vi.fn(async () => flows)
+      const agent = {
+        ...agentPublishing([]),
+        context: { dependencyManager: { resolve: () => ({ findAllByQuery }) } },
+        didcomm: {
+          credentials: {
+            getFormatData: vi.fn(async () => ({
+              credential: { dataIntegrity: { credential: { id: 'urn:uuid:from-exchange' } } },
+            })),
+          },
+        },
+      }
+      return { agent, findAllByQuery }
+    }
+
+    async function activeCredentials(
+      flows: Record<string, unknown>[],
+      findParticipant: (id: string) => Promise<unknown>,
+      credentialIds: string[],
+    ) {
+      const { agent, findAllByQuery } = agentWithFlows(flows)
+      const results: boolean[] = []
+      relinkTrustCredentials.mockImplementationOnce(async (_agent, isActive) => {
+        for (const credentialId of credentialIds) results.push(await isActive(credentialId))
+        return []
+      })
+      await reconcileVtjscPublications(
+        agent as never,
+        makeIndexer({ findParticipant: vi.fn(findParticipant) }) as never,
+      )
+      return { agent, results, findAllByQuery }
+    }
+
+    it('is put back for a HOLDER participant that is still in effect', async () => {
+      const { results, findAllByQuery } = await activeCredentials(
+        [
+          { applicantParticipantId: '551', credentialId: 'urn:uuid:new' },
+          { applicantParticipantId: '552', credentialExchangeRecordId: 'cx-1' },
+        ],
+        async () => holder,
+        ['urn:uuid:new', 'urn:uuid:from-exchange'],
+      )
+
+      expect(results).toEqual([true, true])
+      expect(findAllByQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays out for a revoked or slashed participant, another role, another DID and no flow', async () => {
+      const participants: Record<string, unknown> = {
+        '1': { ...holder, revoked: new Date() },
+        '2': { ...holder, slashed: new Date() },
+        '3': { ...holder, role: 1 },
+        '4': { ...holder, did: 'did:web:other.example' },
+      }
+      const { results } = await activeCredentials(
+        ['1', '2', '3', '4', '5'].map(id => ({ applicantParticipantId: id, credentialId: `urn:uuid:${id}` })),
+        async id => participants[id],
+        ['urn:uuid:1', 'urn:uuid:2', 'urn:uuid:3', 'urn:uuid:4', 'urn:uuid:5', 'urn:uuid:no-flow'],
+      )
+
+      expect(results).toEqual([false, false, false, false, false, false])
+    })
+
+    it('leaves the linked VP as it is when the indexer fails', async () => {
+      const { agent, results } = await activeCredentials([
+        { applicantParticipantId: '551', credentialId: 'urn:uuid:new' },
+      ], async () => {
+        throw new Error('indexer down')
+      }, ['urn:uuid:new'])
+
+      expect(results).toEqual([false])
+      expect(agent.config.logger.warn).toHaveBeenCalledWith(expect.stringContaining('indexer down'))
+    })
+
+    it('does not stop the reconciliation when the flow records cannot be read', async () => {
+      const { agent, findAllByQuery } = agentWithFlows([])
+      findAllByQuery.mockRejectedValueOnce(new Error('wallet closed'))
+      relinkTrustCredentials.mockImplementationOnce(async (_agent, isActive) => {
+        await isActive('urn:uuid:new')
+        return []
+      })
+
+      await expect(
+        reconcileVtjscPublications(agent as never, makeIndexer() as never),
+      ).resolves.toBeUndefined()
+      expect(agent.config.logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('linked VPs of HOLDER credentials'),
+        expect.any(Error),
+      )
+    })
   })
 
   it('re-attaches a detached VTJSC once the ecosystem is under its control again', async () => {
