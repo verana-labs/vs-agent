@@ -12,6 +12,7 @@ import {
   AnonCredsTrustError,
   AnonCredsTrustErrorReason,
   getDidWebHttpsBaseUrl,
+  isCredentialSchemaArchived,
   ParticipantRole,
   ParticipantState,
   readJsonSchema,
@@ -38,6 +39,12 @@ export async function buildCredentialConfigurations(
   const configurations: OpenId4VcCredentialConfiguration[] = []
   for (const credentialSchemaId of credentialSchemaIds) {
     try {
+      if (await isCredentialSchemaArchived(reader, await reader.getCredentialSchema(credentialSchemaId))) {
+        agent.config.logger.debug(
+          `[OpenID4VC] the CredentialSchema ${credentialSchemaId} or its Ecosystem is archived, so the issuer advertises no credential type for it`,
+        )
+        continue
+      }
       configurations.push(await buildCredentialConfiguration(agent, reader, credentialSchemaId, chainId))
     } catch (error) {
       agent.config.logger.warn(

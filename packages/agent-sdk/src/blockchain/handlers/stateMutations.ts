@@ -33,7 +33,7 @@ import {
 import { composeTypeMetadata, typeMetadataUrl } from '../../utils/typeMetadata'
 import { anonCredsSchemaFromJsonSchema } from '../../utils/util'
 import { isDataIntegrityVcdm2Credential } from '../../utils/vcdm2'
-import { resolveJsonSchemaCredentialId } from '../../utils/vtjscResolver'
+import { isCredentialSchemaArchived, resolveJsonSchemaCredentialId } from '../../utils/vtjscResolver'
 import { VtFlowOrchestrator } from '../../vtFlow'
 import { VeranaIndexerService } from '../VeranaIndexerService'
 import {
@@ -663,6 +663,12 @@ async function reconcileSelfIssuedEcsCredentials(
       if (!ecsKey) continue
       if (!isPublicServiceEcs(ecsKey)) {
         agent.config.logger.debug(`[SelfTR] Skipping schema ${schema.id}: no self-issuance of ${ecsKey}`)
+        continue
+      }
+      if (await isCredentialSchemaArchived(indexer, schema)) {
+        agent.config.logger.debug(
+          `[SelfTR] Skipping schema ${schema.id}: the schema or its Ecosystem is archived`,
+        )
         continue
       }
       const jsonSchemaCredentialId = await resolveJsonSchemaCredentialId(agent, indexer, schema.id, chainId)

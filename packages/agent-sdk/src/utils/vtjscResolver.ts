@@ -17,6 +17,15 @@ interface VtjscPresentation {
   verifiableCredential?: Array<{ id?: string }>
 }
 
+export async function isCredentialSchemaArchived(
+  indexer: Pick<IndexerSchemaReader, 'getEcosystem'>,
+  schema: Pick<CredentialSchemaDto, 'archived' | 'ecosystem_id'>,
+): Promise<boolean> {
+  if (schema.archived) return true
+  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id)
+  return Boolean(ecosystem?.archived)
+}
+
 /**
  * Resolves the VTJSC that a credential of a given schema must name as its `credentialSchema`.
  *

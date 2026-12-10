@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { publishVtjscIfOwner, reconcileVtjscPublications } from '../src/blockchain/handlers/stateMutations'
 import { VeranaSyncState } from '../src/blockchain/types'
 import { generateDigestSRI } from '../src/utils/setupSelfTr'
+import { resolveJsonSchemaCredentialId } from '../src/utils/vtjscResolver'
 
 const CHAIN_ID = 'vna-demo-1'
 const schemaRef = (schemaId: number | string) => `vpr:verana:${CHAIN_ID}:cs:${schemaId}`
@@ -611,6 +612,35 @@ describe('self-issued ECS credentials', () => {
     await reconcileVtjscPublications(agent as never, indexer as never, ecsClaims as never)
 
     expect(rebindEcsCredentialSchema).not.toHaveBeenCalled()
+    expect(agent.config.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('skips an entry whose schema or Ecosystem is archived, and rebinds the rest', async () => {
+    const agent = chainAgent([]) as { config: { logger: ReturnType<typeof makeLogger> } }
+    const schemas: Record<string, unknown> = {
+      '4': { id: 4, ecosystem_id: 3, archived: null, json_schema: jsonSchema('ServiceCredential') },
+      '6': {
+        id: 6,
+        ecosystem_id: 1,
+        archived: '2026-11-27T00:00:00Z',
+        json_schema: jsonSchema('OrganizationCredential'),
+      },
+      '60': { id: 60, ecosystem_id: 1, archived: null, json_schema: jsonSchema('ServiceCredential') },
+    }
+    const indexer = makeIndexer({
+      getCredentialSchema: vi.fn(async (id: string) => schemas[String(id)]),
+      listParticipants: vi.fn(async ({ participantState }: { participantState: string }) =>
+        participantState === 'ACTIVE'
+          ? [4, 6, 60].map(id => ({ id: id * 10, schema_id: id, vs_operator: OPERATOR }))
+          : [],
+      ),
+    })
+    vi.mocked(resolveJsonSchemaCredentialId).mockClear()
+
+    await reconcileVtjscPublications(agent as never, indexer as never, ecsClaims as never)
+
+    expect(rebindEcsCredentialSchema.mock.calls.map(call => call[2])).toEqual(['60'])
+    expect(vi.mocked(resolveJsonSchemaCredentialId).mock.calls.map(call => call[2])).toEqual([60])
     expect(agent.config.logger.error).not.toHaveBeenCalled()
   })
 
