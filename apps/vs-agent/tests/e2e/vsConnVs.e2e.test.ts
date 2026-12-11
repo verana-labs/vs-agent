@@ -48,6 +48,15 @@ const PP_VALIDATE = '/verana.pp.v1.MsgSetParticipantOPToValidated'
 const PP_SESSION = '/verana.pp.v1.MsgCreateOrUpdateParticipantSession'
 const LINKED_VP_SERVICE = /#vpr-schemas-.*-vtc-vp$/
 
+const PLAIN_SCHEMA = JSON.stringify({
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  title: 'PlainCredential',
+  description: 'a credential schema that is not an ECS schema',
+  type: 'object',
+  properties: { name: { type: 'string' } },
+  required: ['name'],
+})
+
 const ecsClaims: EcsClaims = {
   localResources: {
     'https://example.com/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -76,12 +85,18 @@ const ecsClaims: EcsClaims = {
 
 async function until<T>(fn: () => Promise<T | undefined>, timeoutMs = 120_000): Promise<T> {
   const deadline = Date.now() + timeoutMs
+  let lastError: unknown
   while (Date.now() < deadline) {
-    const value = await fn().catch(() => undefined)
+    const value = await fn().catch(error => {
+      lastError = error
+      return undefined
+    })
     if (value !== undefined) return value
     await new Promise(r => setTimeout(r, 2_000))
   }
-  throw new Error('condition did not resolve in time')
+  throw new Error(
+    `condition did not resolve in time${lastError ? `: ${(lastError as Error).message ?? lastError}` : ''}`,
+  )
 }
 
 describe('VS-CONN-VS with the real trust resolution on a live chain and indexer', () => {
@@ -98,6 +113,8 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
   let orgSchemaId: number
   let validatorOrgIssuerId: number
   let validatorServiceIssuerId: number
+  let validatorPlainIssuerId: number
+  let applicantHolderId: number
   let resolveTrust: ReturnType<typeof createDidTrustResolver>
   let verifiablePublicRegistries: VerifiablePublicRegistries
   const agents: VsAgent[] = []
@@ -107,6 +124,9 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
 
   const createdDidRecord = async (agent: VsAgent) => (await agent.dids.getCreatedDids({ did: agent.did }))[0]
 
+  // The trust resolution of verre, the indexer and the chain are real. The DID resolution and the
+  // HTTP fetch of the presentations are not: this resolver reads the DID Documents from the records
+  // of the agents, and `publishTrustDocuments` serves the presentations through `mockResponses`.
   const didResolver = {
     resolve: async (didUrl: string) => {
       const did = didUrl.split(/[#?]/)[0]
@@ -143,10 +163,14 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
     }
   }
 
-  const holderOnboardingOf = async (agent: VsAgent, corporation: string) => {
+  const holderOnboardingOf = async (
+    agent: VsAgent,
+    corporation: string,
+    validatorParticipantId = validatorOrgIssuerId,
+  ) => {
     const { participantId } = await chain.startParticipantOp(corporation, {
       role: PARTICIPANT_ROLE_HOLDER,
-      validatorParticipantId: validatorOrgIssuerId,
+      validatorParticipantId,
       did: agent.did!,
     })
     await until(async () =>
@@ -268,6 +292,31 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
     const schemas = [await schemaOf('ecs-org'), await schemaOf('ecs-service')]
     orgSchemaId = schemas[0].schemaId
 
+    const issuerOf = async (
+      agent: VsAgent,
+      operator: VeranaChainService,
+      corporation: string,
+      rootId: number,
+    ) => {
+      const { participantId } = await chain.startParticipantOp(corporation, {
+        role: PARTICIPANT_ROLE_ISSUER,
+        validatorParticipantId: rootId,
+        did: agent.did!,
+        vsOperator: operator.address,
+        vsOperatorAuthzMsgTypes: [PP_VALIDATE, PP_SESSION],
+      })
+      await corpChain.setParticipantOPToValidated({
+        id: participantId,
+        opSummaryDigest: 'sha384-v',
+      })
+      await until(async () =>
+        (await indexer.getParticipant(participantId)).participant_state === ParticipantState.Active
+          ? true
+          : undefined,
+      )
+      return participantId
+    }
+
     const selfIssueEcsCredentials = async (
       agent: VsAgent,
       operator: VeranaChainService,
@@ -275,22 +324,7 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
     ) => {
       const issuerIds: number[] = []
       for (const schema of schemas) {
-        const { participantId } = await chain.startParticipantOp(corporation, {
-          role: PARTICIPANT_ROLE_ISSUER,
-          validatorParticipantId: schema.rootId,
-          did: agent.did!,
-          vsOperator: operator.address,
-          vsOperatorAuthzMsgTypes: [PP_VALIDATE, PP_SESSION],
-        })
-        await corpChain.setParticipantOPToValidated({
-          id: participantId,
-          opSummaryDigest: 'sha384-v',
-        })
-        await until(async () =>
-          (await indexer.getParticipant(participantId)).participant_state === ParticipantState.Active
-            ? true
-            : undefined,
-        )
+        const participantId = await issuerOf(agent, operator, corporation, schema.rootId)
         await rebindEcsCredentialSchema(
           agent,
           agent.publicApiBaseUrl,
@@ -312,6 +346,17 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
     )
     await selfIssueEcsCredentials(applicant, applicantChain, applicantCorp)
     for (const agent of agents) await publishTrustDocuments(agent)
+
+    const plain = await chain.createCredentialSchema(validatorCorp, {
+      ecosystemId: ecosystem.ecosystemId,
+      jsonSchema: PLAIN_SCHEMA,
+    })
+    const plainRoot = await chain.createRootParticipant(validatorCorp, {
+      schemaId: plain.schemaId,
+      did: `did:example:root-plain-${RUN_ID}`,
+    })
+    validatorPlainIssuerId = await issuerOf(validator, validatorChain, validatorCorp, plainRoot.participantId)
+    applicantHolderId = await holderOnboardingOf(applicant, applicantCorp)
   }, SETUP_TIMEOUT_MS)
 
   afterAll(async () => {
@@ -334,10 +379,9 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
         const verdict = await resolveTrust(validator.did!)
         expect(verdict.trusted).toBe(false)
 
-        const holderId = await holderOnboardingOf(applicant, applicantCorp)
         await expect(
           new VtFlowOrchestrator(applicant).startOnboardingProcess({
-            applicantParticipantId: holderId,
+            applicantParticipantId: applicantHolderId,
           }),
         ).rejects.toMatchObject({
           code: VtFlowErrorCode.NotAVerifiableService,
@@ -361,13 +405,11 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
         })
       }
 
+      validatorEvents.mockClear()
+      exemption.mockClear()
       const awaitingOr = waitForEvent(validatorEvents, isVtFlowStateChangedEvent(VtFlowState.AwaitingOr))
-      const [holder] = await indexer.listParticipants({
-        did: applicant.did!,
-        role: ParticipantRole.Holder,
-      })
       const record = await new VtFlowOrchestrator(applicant).startOnboardingProcess({
-        applicantParticipantId: holder.id,
+        applicantParticipantId: applicantHolderId,
       })
       expect(record.state).toBe(VtFlowState.OrSent)
       await awaitingOr
@@ -382,6 +424,7 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
       expect((await resolveTrust(newcomer.did!)).trusted).toBe(false)
 
       validatorEvents.mockClear()
+      exemption.mockClear()
       const awaitingOr = waitForEvent(validatorEvents, isVtFlowStateChangedEvent(VtFlowState.AwaitingOr))
       const holderId = await holderOnboardingOf(newcomer, newcomerCorp)
       await new VtFlowOrchestrator(newcomer).startOnboardingProcess({
@@ -395,8 +438,35 @@ describe('VS-CONN-VS with the real trust resolution on a live chain and indexer'
           purpose: expect.objectContaining({ participantId: String(holderId) }),
         }),
       )
-      await expect(exemption.mock.results[0].value).resolves.toBe(true)
+      await expect(exemption.mock.results.at(-1)?.value).resolves.toBe(true)
       expect((await indexer.getParticipant(holderId)).schema_id).toBe(orgSchemaId)
+    },
+    SETUP_TIMEOUT_MS,
+  )
+
+  it(
+    'refuses a not-yet-verifiable applicant whose pending entry is on a schema that is not ECS',
+    async () => {
+      expect((await resolveTrust(newcomer.did!)).trusted).toBe(false)
+
+      validatorEvents.mockClear()
+      exemption.mockClear()
+      const holderId = await holderOnboardingOf(newcomer, newcomerCorp, validatorPlainIssuerId)
+      await new VtFlowOrchestrator(newcomer)
+        .startOnboardingProcess({ applicantParticipantId: holderId })
+        .catch(() => undefined)
+      await until(async () => (exemption.mock.calls.length > 0 ? true : undefined))
+
+      expect(exemption).toHaveBeenCalledWith(
+        expect.objectContaining({
+          peerDid: newcomer.did,
+          purpose: expect.objectContaining({ participantId: String(holderId) }),
+        }),
+      )
+      await expect(exemption.mock.results.at(-1)?.value).resolves.toBe(false)
+      await new Promise(r => setTimeout(r, 2_000))
+      const events = (validatorEvents.mock.calls as unknown[][]).flat()
+      expect(events.some(isVtFlowStateChangedEvent(VtFlowState.AwaitingOr))).toBe(false)
     },
     SETUP_TIMEOUT_MS,
   )

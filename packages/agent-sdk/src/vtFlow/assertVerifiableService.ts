@@ -11,6 +11,7 @@ export type VerifiablePublicRegistries = NonNullable<ResolverConfig['verifiableP
 export interface DidTrustResolverOptions {
   verifiablePublicRegistries: VerifiablePublicRegistries
   positiveTtlMs?: number
+  /** Only the tests set this option. Without it, verre resolves each DID with its own resolver. */
   didResolver?: ResolverConfig['didResolver']
 }
 
