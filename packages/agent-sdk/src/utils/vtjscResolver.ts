@@ -17,6 +17,37 @@ interface VtjscPresentation {
   verifiableCredential?: Array<{ id?: string }>
 }
 
+/** Gives each schema and each Ecosystem one indexer read for the life of the reader. */
+export function memoizedSchemaReader(reader: IndexerSchemaReader): IndexerSchemaReader {
+  const schemas = new Map<string, Promise<CredentialSchemaDto>>()
+  const ecosystems = new Map<string, Promise<EcosystemDto | undefined>>()
+
+  const once = <T>(cache: Map<string, Promise<T>>, id: string | number, read: () => Promise<T>) => {
+    const pending = cache.get(String(id)) ?? read()
+    cache.set(String(id), pending)
+    return pending
+  }
+
+  return {
+    getCredentialSchema: id => once(schemas, id, () => reader.getCredentialSchema(id)),
+    getEcosystem: id => once(ecosystems, id, () => reader.getEcosystem(id)),
+  }
+}
+
+/**
+ * [VSA-VTI-ECS-SELF-4]: tells if a schema is archived or belongs to an archived Ecosystem. The
+ * agent does not issue its own credential for such a schema, and advertises no OpenID4VC
+ * credential configuration for it.
+ */
+export async function isCredentialSchemaArchived(
+  indexer: Pick<IndexerSchemaReader, 'getEcosystem'>,
+  schema: Pick<CredentialSchemaDto, 'archived' | 'ecosystem_id'>,
+): Promise<boolean> {
+  if (schema.archived) return true
+  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id)
+  return Boolean(ecosystem?.archived)
+}
+
 /**
  * Resolves the VTJSC that a credential of a given schema must name as its `credentialSchema`.
  *

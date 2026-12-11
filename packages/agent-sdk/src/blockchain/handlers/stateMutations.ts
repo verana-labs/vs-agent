@@ -33,7 +33,11 @@ import {
 import { composeTypeMetadata, typeMetadataUrl } from '../../utils/typeMetadata'
 import { anonCredsSchemaFromJsonSchema } from '../../utils/util'
 import { isDataIntegrityVcdm2Credential } from '../../utils/vcdm2'
-import { resolveJsonSchemaCredentialId } from '../../utils/vtjscResolver'
+import {
+  isCredentialSchemaArchived,
+  memoizedSchemaReader,
+  resolveJsonSchemaCredentialId,
+} from '../../utils/vtjscResolver'
 import { VtFlowOrchestrator } from '../../vtFlow'
 import { VeranaIndexerService } from '../VeranaIndexerService'
 import {
@@ -614,6 +618,9 @@ async function detachUncontrolledVtjscPublications(
  *
  * Per [VSA-VTI-ECS-SELF-1], only ECS-Organization, ECS-Persona and ECS-Service qualify.
  * An ISSUER entry on another ECS schema starts no self-issuance.
+ *
+ * Per [VSA-VTI-ECS-SELF-4], an entry of an archived schema or Ecosystem starts no issuance. A
+ * credential that the agent issued under that entry before the archive stays as it is.
  */
 async function reconcileSelfIssuedEcsCredentials(
   agent: VsAgent,
@@ -655,17 +662,24 @@ async function reconcileSelfIssuedEcsCredentials(
     participantState: ParticipantState.Active,
   })
 
+  const reader = memoizedSchemaReader(indexer)
   for (const issuer of issuers) {
     if (issuer.revoked || issuer.slashed || issuer.vs_operator !== chain.address) continue
     try {
-      const schema = await indexer.getCredentialSchema(issuer.schema_id)
+      const schema = await reader.getCredentialSchema(issuer.schema_id)
       const ecsKey = await classifyEcsSchema(schema.json_schema)
       if (!ecsKey) continue
       if (!isPublicServiceEcs(ecsKey)) {
         agent.config.logger.debug(`[SelfTR] Skipping schema ${schema.id}: no self-issuance of ${ecsKey}`)
         continue
       }
-      const jsonSchemaCredentialId = await resolveJsonSchemaCredentialId(agent, indexer, schema.id, chainId)
+      if (await isCredentialSchemaArchived(reader, schema)) {
+        agent.config.logger.info(
+          `[SelfTR] Skipping schema ${schema.id}: the schema or its Ecosystem is archived. A stored credential stays as it is ([VSA-VTI-ECS-SELF-4])`,
+        )
+        continue
+      }
+      const jsonSchemaCredentialId = await resolveJsonSchemaCredentialId(agent, reader, schema.id, chainId)
       await rebindEcsCredentialSchema(
         agent,
         agent.publicApiBaseUrl,

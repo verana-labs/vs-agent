@@ -63,6 +63,7 @@ import {
   connectToPublicDid,
   createVtc,
   createW3cV2Credential,
+  isCredentialSchemaArchived,
   isUsableConnectionTo,
   isVcdm2Credential,
   linkedVpSchemaId,
@@ -1155,11 +1156,16 @@ export class VtFlowOrchestrator {
     validUntil?: string
     schema?: CredentialSchemaDto
   }): Promise<JsonObject> {
+    const schema = input.schema ?? (await this.agent.indexer.getCredentialSchema(input.credentialSchemaId))
+    if (await isCredentialSchemaArchived(this.agent.indexer, schema)) {
+      throw new Error(
+        `Credential schema ${input.credentialSchemaId} or its Ecosystem is archived, so the agent issues no credential for it`,
+      )
+    }
     const jsonSchemaCredentialId = await this.resolveJsonSchemaCredentialId(input.credentialSchemaId)
 
     // A credential whose claims don't satisfy the schema's required fields is not a valid
     // instance of that credential type — reject it here rather than issue an empty shell.
-    const schema = input.schema ?? (await this.agent.indexer.getCredentialSchema(input.credentialSchemaId))
     validateSchema(JSON.parse(schema.json_schema), { id: input.subjectDid, ...input.claims })
 
     // Data model 2.0 holds the claims on the credential subject itself; the applicant DID wins over

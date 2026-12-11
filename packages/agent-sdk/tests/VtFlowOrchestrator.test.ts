@@ -954,6 +954,11 @@ describe('VtFlowOrchestrator validateFlow', () => {
           holder_validation_validity_period: options.validityPeriod ?? 365,
           holder_onboarding_mode: options.holderOnboardingMode,
         })),
+        getEcosystem: vi.fn(async () => ({
+          id: 1,
+          did: 'did:web:ecosystem',
+          archived: null as string | null,
+        })),
       },
     }
     return { agent, vtFlowApi, chain, current: () => flowRecord }
@@ -1290,6 +1295,17 @@ describe('VtFlowOrchestrator validateFlow', () => {
 
     const credential = offer?.credentialFormats.dataIntegrity.credential as { validUntil?: string }
     expect(credential.validUntil).toBeUndefined()
+  })
+
+  it('builds no credential for a schema whose Ecosystem is archived', async () => {
+    const { orchestrator, agent } = makeDirectIssuanceOffer('PERMISSIONLESS')
+    agent.indexer.getEcosystem.mockResolvedValue({
+      id: 1,
+      did: 'did:web:ecosystem',
+      archived: '2026-11-27T00:00:00Z',
+    })
+
+    await expect(orchestrator.buildDirectIssuanceOffer('rec-v')).rejects.toThrow('is archived')
   })
 
   // a flow that reached VALIDATING before the request was checked is never offered either

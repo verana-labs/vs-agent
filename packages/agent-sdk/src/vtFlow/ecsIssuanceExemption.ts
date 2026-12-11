@@ -4,6 +4,7 @@ import type { VtFlowEcsIssuanceExemptionContext } from '@verana-labs/credo-ts-di
 import { classifyEcsSchema, isPublicServiceEcs } from '@verana-labs/vs-agent-model'
 
 import { VeranaIndexerService } from '../blockchain/VeranaIndexerService'
+import { isCredentialSchemaArchived, memoizedSchemaReader } from '../utils/vtjscResolver'
 
 const PENDING_OP_STATE = 'PENDING'
 
@@ -66,15 +67,16 @@ async function isTrustedEcsSchema(
   schemaId: number,
   trustedEcosystemDids?: string[],
 ): Promise<boolean> {
-  const schema = await indexer.getCredentialSchema(schemaId)
-  if (!schema || schema.archived) return false
+  const reader = memoizedSchemaReader(indexer)
+  const schema = await reader.getCredentialSchema(schemaId)
+  if (!schema || (await isCredentialSchemaArchived(reader, schema))) return false
 
   const ecsType = await classifyEcsSchema(schema.json_schema)
   if (!ecsType || !isPublicServiceEcs(ecsType)) return false
 
   if (!trustedEcosystemDids?.length) return true
-  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id)
-  return Boolean(ecosystem && !ecosystem.archived && trustedEcosystemDids.includes(ecosystem.did))
+  const ecosystem = await reader.getEcosystem(schema.ecosystem_id)
+  return Boolean(ecosystem && trustedEcosystemDids.includes(ecosystem.did))
 }
 
 function toEntityId(value: string): number | undefined {

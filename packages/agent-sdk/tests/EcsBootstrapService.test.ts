@@ -557,6 +557,19 @@ describe('EcsBootstrapService delegated', () => {
     expect(mocks.chain.startParticipantOP).not.toHaveBeenCalled()
   })
 
+  it('fails when the schema of the parent is archived', async () => {
+    const mocks = makeMocks()
+    onlyParentIssuer(mocks)
+    mocks.indexer.getCredentialSchema.mockResolvedValue({
+      ...serviceSchema,
+      archived: '2026-11-27T00:00:00Z',
+    })
+    const service = makeService(mocks, { ...delegated, verifyPeer: async () => true })
+
+    await expect(service.run()).rejects.toThrow('TRUSTED_ECS_ECOSYSTEM_DIDS does not list')
+    expect(mocks.chain.startParticipantOP).not.toHaveBeenCalled()
+  })
+
   it('starts the onboarding when no allowlist is configured', async () => {
     const mocks = makeMocks()
     onlyParentIssuer(mocks)
