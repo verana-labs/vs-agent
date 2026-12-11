@@ -59,11 +59,16 @@ describe('validateAdminApiConfig', () => {
     expect(errors).toEqual([expect.stringContaining("invalid CIDR block: 'nonsense'")])
   })
 
-  it('accepts bare http and https CORS origins', () => {
+  it('accepts https CORS origins and http ones on a loopback host', () => {
     expect(
       validateAdminApiConfig({
         ...base,
-        corsOrigins: ['https://app.example.io', 'http://localhost:3000'],
+        corsOrigins: [
+          'https://app.example.io',
+          'http://localhost:3000',
+          'http://127.0.0.1:3000',
+          'http://[::1]:3000',
+        ],
       }),
     ).toEqual([])
   })
@@ -74,6 +79,8 @@ describe('validateAdminApiConfig', () => {
     'https://app.example.io/path',
     'ftp://app.example.io',
     'app.example.io',
+    'http://app.example.io',
+    'http://localhost.example.io',
   ])('rejects the CORS origin %s', origin => {
     const errors = validateAdminApiConfig({ ...base, corsOrigins: ['https://app.example.io', origin] })
     expect(errors).toEqual([

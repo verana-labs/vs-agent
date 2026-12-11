@@ -41,13 +41,19 @@ export function validateAdminApiConfig(config: AdminApiConfig): string[] {
     }
   }
   for (const origin of config.corsOrigins ?? []) {
-    if (!isBareOrigin(origin, ['http:', 'https:'])) {
+    if (!isBareOrigin(origin, ['https:']) && !isLoopbackHttpOrigin(origin)) {
       errors.push(
-        `ADMIN_API_CORS_ORIGINS contains an invalid origin: '${origin}' (http:// or https:// scheme + host + optional port, no trailing path)`,
+        `ADMIN_API_CORS_ORIGINS contains an invalid origin: '${origin}' (https:// scheme + host + optional port, no trailing path; http:// only for localhost, 127.0.0.1 and [::1])`,
       )
     }
   }
   return errors
+}
+
+function isLoopbackHttpOrigin(value: string): boolean {
+  return (
+    isBareOrigin(value, ['http:']) && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(value).hostname)
+  )
 }
 
 function isBareOrigin(value: string, protocols: string[]): boolean {

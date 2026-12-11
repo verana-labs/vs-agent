@@ -36,7 +36,7 @@ async function makeApp(authMode: string, allowedAccounts: string[]): Promise<INe
     ],
   }).compile()
   const app = moduleRef.createNestApplication()
-  commonAppConfig(app, false, true, false)
+  commonAppConfig(app, { publicApp: true, serveSwagger: false })
   await app.init()
   return app
 }

@@ -45,7 +45,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | default "letsencrypt-prod" }}
-    nginx.ingress.kubernetes.io/enable-cors: "{{ if .Values.adminApiCorsOrigins }}false{{ else }}{{ .Values.ingress.private.enableCors | default "true" }}{{ end }}"
+    nginx.ingress.kubernetes.io/enable-cors: "{{ if .Values.adminApiCorsOrigins }}false{{ else }}{{ ne (toString .Values.ingress.private.enableCors) "false" }}{{ end }}"
     nginx.ingress.kubernetes.io/whitelist-source-range: "{{ .Values.ingress.private.whitelistSourceRange }}"
 spec:
   ingressClassName: nginx
@@ -102,7 +102,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | default "letsencrypt-prod" }}
-    nginx.ingress.kubernetes.io/enable-cors: "{{ .Values.ingress.public.enableCors | default "true" }}"
+    nginx.ingress.kubernetes.io/enable-cors: "{{ ne (toString .Values.ingress.public.enableCors) "false" }}"
 spec:
   ingressClassName: nginx
   tls:

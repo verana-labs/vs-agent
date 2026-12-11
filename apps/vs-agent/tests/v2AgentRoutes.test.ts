@@ -27,7 +27,7 @@ async function createApp(cors: boolean | string[]): Promise<INestApplication> {
   }).compile()
 
   const app = moduleRef.createNestApplication()
-  commonAppConfig(app, cors, true, false)
+  commonAppConfig(app, { cors, publicApp: true, serveSwagger: false })
   await app.init()
   return app
 }

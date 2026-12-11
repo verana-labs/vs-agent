@@ -242,13 +242,16 @@ export function buildOpenApiDocument(app: INestApplication, adminTags: Record<st
   return SwaggerModule.createDocument(app, builder.build())
 }
 
-export function commonAppConfig(
-  app: INestApplication,
-  cors?: boolean | string[],
-  publicApp: boolean = false,
-  serveSwagger: boolean = true,
-  adminTags: Record<string, string> = {},
-) {
+export interface CommonAppConfigOptions {
+  cors?: boolean | string[]
+  publicApp?: boolean
+  serveSwagger?: boolean
+  adminTags?: Record<string, string>
+}
+
+export function commonAppConfig(app: INestApplication, options: CommonAppConfigOptions = {}) {
+  const { cors, publicApp = false, serveSwagger = true, adminTags = {} } = options
+
   // Versioning
   app.enableVersioning({
     type: VersioningType.URI,
