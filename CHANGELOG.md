@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/verana-labs/vs-agent/compare/v2.0.0...v2.1.0) (2026-12-11)
+
+
+### Features
+
+* **vs-agent:** add a CORS origin allowlist for the admin API ([#889](https://github.com/verana-labs/vs-agent/issues/889)) ([d28beb3](https://github.com/verana-labs/vs-agent/commit/d28beb36e43d41dc802e286ed6985f845b72c83c))
+
 ## [2.0.0](https://github.com/verana-labs/vs-agent/compare/v1.12.0...v2.0.0) (2026-12-02)
 
 
