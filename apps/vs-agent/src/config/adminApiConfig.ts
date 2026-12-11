@@ -50,6 +50,10 @@ export function validateAdminApiConfig(config: AdminApiConfig): string[] {
   return errors
 }
 
+export function resolveAdminCors(corsOrigins: string[], useCors: boolean | undefined): boolean | string[] {
+  return corsOrigins.length > 0 ? corsOrigins : (useCors ?? false)
+}
+
 function isLoopbackHttpOrigin(value: string): boolean {
   return (
     isBareOrigin(value, ['http:']) && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(value).hostname)

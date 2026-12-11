@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { validateAdminApiConfig } from '../src/config/adminApiConfig'
+import { resolveAdminCors, validateAdminApiConfig } from '../src/config/adminApiConfig'
 import { DEFAULT_ADMIN_API_TRUSTED_NETWORKS } from '../src/security/trustedNetworks'
 
 const base = {
@@ -86,5 +86,15 @@ describe('validateAdminApiConfig', () => {
     expect(errors).toEqual([
       expect.stringContaining(`ADMIN_API_CORS_ORIGINS contains an invalid origin: '${origin}'`),
     ])
+  })
+})
+
+describe('resolveAdminCors', () => {
+  it('gives the allowlist precedence over USE_CORS', () => {
+    expect(resolveAdminCors(['https://app.example.io'], true)).toEqual(['https://app.example.io'])
+  })
+
+  it.each([true, false])('falls back to USE_CORS=%s for an empty allowlist', useCors => {
+    expect(resolveAdminCors([], useCors)).toBe(useCors)
   })
 })

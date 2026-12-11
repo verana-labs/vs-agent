@@ -63,6 +63,7 @@ import {
   ADMIN_API_PUBLIC_URL,
   ADMIN_API_TRUSTED_NETWORKS,
   ADMIN_V2_TAGS,
+  resolveAdminCors,
   validateAdminApiConfig,
   DEFAULT_ADMIN_API_LOG_LEVEL,
   DEFAULT_AGENT_LOG_LEVEL,
@@ -157,7 +158,7 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
     )
   }
   commonAppConfig(adminApp, {
-    cors: adminCorsOrigins.length > 0 ? adminCorsOrigins : cors,
+    cors: resolveAdminCors(adminCorsOrigins, cors),
     adminTags: ADMIN_TAGS,
   })
   await adminApp.listen(port)
