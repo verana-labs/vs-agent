@@ -141,6 +141,17 @@ describe('allowEcsIssuanceExemption: onboarding request', () => {
     await expect(hook(onboarding())).resolves.toBe(false)
   })
 
+  it('denies an ECS schema of an archived Ecosystem, also with no allowlist', async () => {
+    const indexer = makeIndexer({
+      getEcosystem: vi
+        .fn()
+        .mockResolvedValue({ id: 1, did: ECOSYSTEM_DID, archived: '2026-11-27T00:00:00Z' }),
+    })
+
+    await expect(makeHook(indexer, [])(onboarding())).resolves.toBe(false)
+    await expect(makeHook(makeIndexer(), [])(onboarding())).resolves.toBe(true)
+  })
+
   it('denies while the agent has not resolved its own DID yet', async () => {
     const indexer = makeIndexer()
 
