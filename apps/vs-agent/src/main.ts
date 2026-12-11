@@ -59,9 +59,11 @@ import {
   keyDerivationMethodMap,
   ADMIN_API_AUTH_MODE,
   ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
+  ADMIN_API_CORS_ORIGINS,
   ADMIN_API_PUBLIC_URL,
   ADMIN_API_TRUSTED_NETWORKS,
   ADMIN_V2_TAGS,
+  resolveCors,
   validateAdminApiConfig,
   DEFAULT_ADMIN_API_LOG_LEVEL,
   DEFAULT_AGENT_LOG_LEVEL,
@@ -126,12 +128,20 @@ const AGENT_LOG_LEVEL = resolveLogLevel(AGENT_LOG_LEVEL_NAME, DEFAULT_AGENT_LOG_
 const ADMIN_API_LOG_LEVEL = resolveLogLevel(ADMIN_API_LOG_LEVEL_NAME, DEFAULT_ADMIN_API_LOG_LEVEL)
 
 export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) => {
-  const { port, cors, publicApiBaseUrl, nestPlugins = [], bootstrapState } = serverConfig
+  const {
+    port,
+    cors,
+    adminCorsOrigins = [],
+    publicApiBaseUrl,
+    nestPlugins = [],
+    bootstrapState,
+  } = serverConfig
 
   // Nest's global level governs the plain @nestjs/common loggers (the credo agent uses AGENT_LOG_LEVEL).
   const nestLogLevels = toNestLogLevels(ADMIN_API_LOG_LEVEL)
 
   const trustedNetworks = parseTrustedNetworks(ADMIN_API_TRUSTED_NETWORKS)
+  const resolvedCors = resolveCors(adminCorsOrigins, cors)
   const adminApp = await NestFactory.create(
     VsAgentModule.register(agent, publicApiBaseUrl, nestPlugins, {
       authMode: ADMIN_API_AUTH_MODE,
@@ -143,14 +153,22 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
     { logger: nestLogLevels },
   )
   adminApp.use(restrictDocsToTrustedPeers(trustedNetworks))
-  commonAppConfig(adminApp, cors, false, true, ADMIN_TAGS)
+  if (ADMIN_API_AUTH_MODE === 'internal' && adminCorsOrigins.length > 0) {
+    agent.config.logger.warn(
+      'ADMIN_API_CORS_ORIGINS is set in internal mode: a listed origin open in a browser inside ADMIN_API_TRUSTED_NETWORKS can call the Admin API without a token',
+    )
+  }
+  commonAppConfig(adminApp, {
+    cors: resolvedCors.admin,
+    adminTags: ADMIN_TAGS,
+  })
   await adminApp.listen(port)
 
   // PublicModule-specific config
   const publicApp = await NestFactory.create(PublicModule.register(agent, publicApiBaseUrl), {
     logger: nestLogLevels,
   })
-  commonAppConfig(publicApp, cors, true)
+  commonAppConfig(publicApp, { cors: resolvedCors.public, publicApp: true })
   mountPublicPluginMiddleware(publicApp.getHttpAdapter().getInstance(), nestPlugins)
 
   // The dashboard reads its runtime config from index.html, so serve that one with it injected
@@ -293,6 +311,7 @@ const run = async () => {
       publicUrl: ADMIN_API_PUBLIC_URL,
       allowedAccounts: ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
       trustedNetworks: ADMIN_API_TRUSTED_NETWORKS,
+      corsOrigins: ADMIN_API_CORS_ORIGINS,
     }),
   )
 
@@ -455,6 +474,7 @@ const run = async () => {
   const conf: ServerConfig = {
     port: ADMIN_API_PORT,
     cors: USE_CORS,
+    adminCorsOrigins: ADMIN_API_CORS_ORIGINS,
     logger: serverLogger,
     publicApiBaseUrl,
     endpoints,

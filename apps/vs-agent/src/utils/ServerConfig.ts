@@ -9,6 +9,7 @@ export interface ServerConfig {
   port: number
   publicApiBaseUrl: string
   cors?: boolean
+  adminCorsOrigins?: string[]
   app?: Express
   logger: TsLogger
   endpoints: string[]
