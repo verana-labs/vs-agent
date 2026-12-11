@@ -1159,7 +1159,7 @@ export class VtFlowOrchestrator {
     const schema = input.schema ?? (await this.agent.indexer.getCredentialSchema(input.credentialSchemaId))
     if (await isCredentialSchemaArchived(this.agent.indexer, schema)) {
       throw new Error(
-        `Credential schema ${input.credentialSchemaId} or its Ecosystem is archived, so the agent issues no credential for it ([VSA-VTI-ECS-SELF-4])`,
+        `Credential schema ${input.credentialSchemaId} or its Ecosystem is archived, so the agent issues no credential for it`,
       )
     }
     const jsonSchemaCredentialId = await this.resolveJsonSchemaCredentialId(input.credentialSchemaId)
