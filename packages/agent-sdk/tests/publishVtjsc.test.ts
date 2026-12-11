@@ -533,6 +533,19 @@ describe('reconcileVtjscPublications', () => {
         expect.any(Error),
       )
     })
+
+    it('is checked also when the indexer cannot list the Ecosystems', async () => {
+      const { agent } = agentWithFlows([])
+      relinkTrustCredentials.mockClear()
+
+      await expect(
+        reconcileVtjscPublications(
+          agent as never,
+          makeIndexer({ listEcosystems: vi.fn().mockRejectedValue(new Error('indexer down')) }) as never,
+        ),
+      ).rejects.toThrow('indexer down')
+      expect(relinkTrustCredentials).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('re-attaches a detached VTJSC once the ecosystem is under its control again', async () => {

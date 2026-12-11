@@ -213,12 +213,7 @@ export async function saveMetadataEntry(
     const presentationId = trustPresentationId(verifiablePresentation)
     for (const [schemaId, entry] of Object.entries(record)) {
       if (schemaId === ref || entry?.verifiablePresentation?.id !== presentationId) continue
-      if (didRecord.didDocument?.service) {
-        didRecord.didDocument.service = didRecord.didDocument.service.filter(
-          s => s.id !== entry.didDocumentServiceId,
-        )
-      }
-      delete record[schemaId]
+      record[schemaId] = { ...entry, attached: false }
     }
   }
   record[ref] = {
@@ -227,13 +222,16 @@ export async function saveMetadataEntry(
     verifiablePresentation: trustPresentationEntry(verifiablePresentation),
     didDocumentServiceId,
   }
-  didRecord.didDocument?.service?.push(
-    new DidDocumentService({
-      id: didDocumentServiceId,
-      serviceEndpoint: trustPresentationId(verifiablePresentation)!,
-      type: 'LinkedVerifiablePresentation',
-    }),
-  )
+  if (didRecord.didDocument?.service) {
+    didRecord.didDocument.service = [
+      ...didRecord.didDocument.service.filter(s => s.id !== didDocumentServiceId),
+      new DidDocumentService({
+        id: didDocumentServiceId,
+        serviceEndpoint: trustPresentationId(verifiablePresentation)!,
+        type: 'LinkedVerifiablePresentation',
+      }),
+    ]
+  }
   didRecord.metadata.set(key, record)
   await updateDidRecord(agent, didRecord)
 }
@@ -354,24 +352,34 @@ export async function removeTrustCredential(agent: VsAgent, schemaId: string, ke
     didRecord.didDocument.service = didRecord.didDocument.service.filter(
       s => s.id !== record.didDocumentServiceId,
     )
-    const remaining =
+    const candidates =
       key === '_vt/vtc'
         ? storedTrustCredentials(didRecord)
             .reverse()
-            .find(
+            .filter(
               ([entrySchemaId, entry]) =>
                 entrySchemaId !== record.schemaId &&
                 entry.didDocumentServiceId === record.didDocumentServiceId &&
-                entry.attached !== false &&
                 entry.verifiablePresentation?.id,
-            )?.[1]
-        : undefined
-    const serviceEndpoint = remaining?.verifiablePresentation?.id
-    if (serviceEndpoint) {
+            )
+        : []
+    const received = candidates.filter(([, entry]) => !entry.integrityData)
+    const remaining =
+      received.find(([, entry]) => entry.attached !== false) ??
+      received[0] ??
+      candidates.find(([, entry]) => entry.attached !== false)
+    if (remaining) {
+      const [remainingSchemaId, entry] = remaining
+      if (entry.attached === false) {
+        const stored = didRecord.metadata.get('_vt/vtc') ?? {}
+        const { attached: _attached, ...attachedEntry } = stored[remainingSchemaId]
+        stored[remainingSchemaId] = attachedEntry
+        didRecord.metadata.set('_vt/vtc', stored)
+      }
       didRecord.didDocument.service.push(
         new DidDocumentService({
           id: record.didDocumentServiceId,
-          serviceEndpoint,
+          serviceEndpoint: entry.verifiablePresentation!.id!,
           type: 'LinkedVerifiablePresentation',
         }),
       )
@@ -383,14 +391,16 @@ export async function removeTrustCredential(agent: VsAgent, schemaId: string, ke
 function unlinkedTrustCredentials(didRecord: DidRecord | undefined) {
   const services = didRecord?.didDocument?.service ?? []
   return didRecord?.didDocument
-    ? storedTrustCredentials(didRecord).flatMap(([, entry]) => {
-        const serviceId = entry.didDocumentServiceId
-        const serviceEndpoint = entry.verifiablePresentation?.id
-        const credentialId = entry.credential?.id
-        if (entry.integrityData || entry.attached === false) return []
-        if (!serviceId || !serviceEndpoint || !credentialId) return []
-        return services.some(s => s.id === serviceId) ? [] : [{ serviceId, serviceEndpoint, credentialId }]
-      })
+    ? storedTrustCredentials(didRecord)
+        .reverse()
+        .flatMap(([, entry]) => {
+          const serviceId = entry.didDocumentServiceId
+          const serviceEndpoint = entry.verifiablePresentation?.id
+          const credentialId = entry.credential?.id
+          if (entry.integrityData || entry.attached === false) return []
+          if (!serviceId || !serviceEndpoint || !credentialId) return []
+          return services.some(s => s.id === serviceId) ? [] : [{ serviceId, serviceEndpoint, credentialId }]
+        })
     : []
 }
 

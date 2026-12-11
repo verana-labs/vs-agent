@@ -459,6 +459,8 @@ export async function reconcileVtjscPublications(
     return
   }
 
+  await relinkHolderTrustCredentials(agent, indexer)
+
   // [VSA-VTI-VTJSC]: the Ecosystem controller is the agent whose DID is `Ecosystem.did`. Another
   // agent of the same Corporation does not control the Ecosystem and publishes no VTJSC for it.
   const ownDids = await publicDidsOf(agent)
@@ -536,8 +538,6 @@ export async function reconcileVtjscPublications(
   }
 
   await detachUncontrolledVtjscPublications(agent, indexer, chainId, reconciled, ownDids)
-
-  await relinkHolderTrustCredentials(agent, indexer)
 
   if (ecsClaims) await reconcileSelfIssuedEcsCredentials(agent, indexer, ecsClaims)
 }

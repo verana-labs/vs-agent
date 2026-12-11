@@ -182,7 +182,7 @@ describe('one linked VP for each presentation URL', () => {
       .filter(service => service.id === SERVICE_ID)
       .map(service => service.serviceEndpoint)
 
-  it('replaces the credential of another schema that publishes the same presentation URL', async () => {
+  it('keeps the replaced credential of another schema, and does not present it', async () => {
     const store: Record<string, Record<string, unknown>> = {}
     const { agent, didRecord } = makeAgent(store, [didcomm])
 
@@ -203,7 +203,26 @@ describe('one linked VP for each presentation URL', () => {
       '_vt/vtc',
     )
 
-    expect(Object.keys(store['_vt/vtc'])).toEqual([JSC_URL])
+    expect(Object.keys(store['_vt/vtc'])).toEqual([OLD_JSC_URL, JSC_URL])
+    expect(store['_vt/vtc'][OLD_JSC_URL]).toMatchObject({ attached: false })
+    expect(store['_vt/vtc'][JSC_URL]).not.toHaveProperty('attached')
+    expect(linkedVps(didRecord)).toEqual([VP_URL])
+  })
+
+  it('gives the service id to the received credential when a self-issued one holds it', async () => {
+    const selfIssuedVpUrl = 'https://agent.example/vt/ecs-org-vtc-vp.json'
+    const store: Record<string, Record<string, unknown>> = {}
+    const { agent, didRecord } = makeAgent(store, [didcomm, lvp(SERVICE_ID, selfIssuedVpUrl)])
+
+    await saveMetadataEntry(
+      agent,
+      didRecord,
+      receivedCredential(NEW_CREDENTIAL_ID, JSC_URL),
+      presentation('new'),
+      SERVICE_ID,
+      '_vt/vtc',
+    )
+
     expect(linkedVps(didRecord)).toEqual([VP_URL])
   })
 
@@ -249,17 +268,34 @@ describe('one linked VP for each presentation URL', () => {
     expect(linkedVps(didRecord)).toEqual([VP_URL])
   })
 
-  it('removes the linked VP when no other credential uses it', async () => {
+  it('presents the replaced credential again when the newer one is removed', async () => {
     const store: Record<string, Record<string, unknown>> = {
       '_vt/vtc': {
+        [OLD_JSC_URL]: { ...storedEntry(OLD_CREDENTIAL_ID), attached: false },
         [JSC_URL]: storedEntry(NEW_CREDENTIAL_ID),
-        detached: { ...storedEntry('x'), attached: false },
       },
     }
     const { agent, didRecord } = makeAgent(store, [didcomm, lvp(SERVICE_ID, VP_URL)])
 
     await removeTrustCredential(agent, NEW_CREDENTIAL_ID, '_vt/vtc')
 
+    expect(Object.keys(store['_vt/vtc'])).toEqual([OLD_JSC_URL])
+    expect(store['_vt/vtc'][OLD_JSC_URL]).not.toHaveProperty('attached')
+    expect(linkedVps(didRecord)).toEqual([VP_URL])
+  })
+
+  it('removes the linked VP when no other received credential uses it', async () => {
+    const store: Record<string, Record<string, unknown>> = {
+      '_vt/vtc': {
+        [JSC_URL]: storedEntry(NEW_CREDENTIAL_ID),
+        selfIssued: { ...storedEntry('self'), integrityData: 'digest', attached: false },
+      },
+    }
+    const { agent, didRecord } = makeAgent(store, [didcomm, lvp(SERVICE_ID, VP_URL)])
+
+    await removeTrustCredential(agent, NEW_CREDENTIAL_ID, '_vt/vtc')
+
+    expect(store['_vt/vtc'].selfIssued).toMatchObject({ attached: false })
     expect(linkedVps(didRecord)).toEqual([])
   })
 
@@ -290,6 +326,20 @@ describe('one linked VP for each presentation URL', () => {
 
     expect(await relinkTrustCredentials(agent, isActive)).toEqual([SERVICE_ID])
     expect(linkedVps(didRecord)).toEqual([VP_URL])
+  })
+
+  it('links the last stored of two credentials that are both in effect', async () => {
+    const newVpUrl = 'https://agent.example/vt/newer-vp.json'
+    const store: Record<string, Record<string, unknown>> = {
+      '_vt/vtc': {
+        [OLD_JSC_URL]: storedEntry(OLD_CREDENTIAL_ID),
+        [JSC_URL]: { ...storedEntry(NEW_CREDENTIAL_ID), verifiablePresentation: { id: newVpUrl } },
+      },
+    }
+    const { agent, didRecord } = makeAgent(store, [didcomm])
+
+    expect(await relinkTrustCredentials(agent, async () => true)).toEqual([SERVICE_ID])
+    expect(linkedVps(didRecord)).toEqual([newVpUrl])
   })
 
   it('does not put back a credential that was removed during the check', async () => {
