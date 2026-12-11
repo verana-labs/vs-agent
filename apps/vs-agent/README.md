@@ -72,7 +72,7 @@ Here is a couple of variables that you may want to take care in case of troubles
 | --------------- | -------------------------------------------------------------------- | ------------- |
 | AGENT_LOG_LEVEL | Agent log level: trace, debug, info, warn, error or off              | warn          |
 | ADMIN_API_LOG_LEVEL | Administration API log level, same values                        | info          |
-| USE_CORS        | Enable Cross-Origin Resource Sharing, set it to `true` (only for development purposes) | false         |
+| USE_CORS        | Enable Cross-Origin Resource Sharing for any origin, set it to `true` (only for development purposes). It applies to the Admin API only when `ADMIN_API_CORS_ORIGINS` is empty | false         |
 | AGENT_UNSAFE_SKIP_OWN_AUTHORIZATION | DEMO ONLY, not in the spec. Set it to `true` to mint credential offers and presentation requests without an own active ISSUER or VERIFIER Participant. The check still runs and logs its failure. Use it only for demo services that wallets must refuse | false |
 | ENABLE_PUBLIC_API_SWAGGER  | Enable Swagger documentation for public API (recommended only for development environments) | false |
 
@@ -160,6 +160,7 @@ The Admin API is served on a single port (`ADMIN_API_PORT`). Each request is cla
 | `ADMIN_API_TRUSTED_NETWORKS`             | OPTIONAL | Comma-separated CIDR blocks served without authentication, in both modes. Default `127.0.0.0/8,::1/128`. Keep the source address of every public reverse proxy or ingress OUT of these blocks, otherwise internet traffic is served unauthenticated. |
 | `ADMIN_API_PUBLIC_URL`                   | CONDITIONAL | Public `https://` origin (no trailing path) where external callers reach the Admin API. Required when `ADMIN_API_AUTH_MODE` is `corporation`, must not be set otherwise. Published in the agent's DID Document as the `VsAgentAdminAPI` service. |
 | `ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS` | CONDITIONAL | Comma-separated allowlist of Verana account addresses accepted as external callers. Required non-empty when `ADMIN_API_AUTH_MODE` is `corporation`. It is the sole authorization mechanism for external callers. |
+| `ADMIN_API_CORS_ORIGINS`                 | OPTIONAL | Comma-separated allowlist of browser origins (`https://` scheme + host + optional port, no trailing path; `http://` only for `localhost`, `127.0.0.1` and `[::1]`) that may call the Admin API cross-origin. The Admin API answers CORS for these origins only, independently of `USE_CORS`. A listed origin still needs a bearer token when it reaches the agent as an external request. A trusted-network request carries no token: a listed origin open in a browser inside `ADMIN_API_TRUSTED_NETWORKS` can call every Admin API method, and so can a script injected into that origin. In `internal` mode this is the only effect of the list, and the agent logs a warning at startup. |
 
 > **Note:** This feature is currently under active development. The interface and behavior may change in future releases.
 

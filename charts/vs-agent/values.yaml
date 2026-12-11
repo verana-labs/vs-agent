@@ -18,6 +18,7 @@ adminApiAuthMode: "internal" # Single value: internal (403 for every external re
 adminApiPublicUrl: "" # Public https origin where external callers reach the Admin API, required when adminApiAuthMode is corporation (e.g. "https://admin.{{ .Values.global.domain }}")
 adminApiTrustedNetworks: "" # Comma-separated CIDR blocks served without authentication (default 127.0.0.0/8,::1/128). Keep public proxy/ingress source addresses OUT of these blocks
 adminApiCorporationAllowedAccounts: "" # Comma-separated allowlist of Verana account addresses, required non-empty when adminApiAuthMode is corporation
+adminApiCorsOrigins: "" # Comma-separated browser origins allowed to call the Admin API cross-origin (e.g. "https://app.verana.io"). When set, the private ingress leaves CORS to the agent
 
 # Agent configuration
 eventsWebhookUrl: "" # leave empty to deliver no event

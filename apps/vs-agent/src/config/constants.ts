@@ -40,6 +40,10 @@ export const ADMIN_API_TRUSTED_NETWORKS = process.env.ADMIN_API_TRUSTED_NETWORKS
       .map(s => s.trim())
       .filter(s => s.length > 0)
   : DEFAULT_ADMIN_API_TRUSTED_NETWORKS
+export const ADMIN_API_CORS_ORIGINS = (process.env.ADMIN_API_CORS_ORIGINS ?? '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean)
 
 export const EVENTS_WEBHOOK_URL = process.env.EVENTS_WEBHOOK_URL?.trim() || undefined
 export const EVENTS_WEBHOOK_API_KEY = process.env.EVENTS_WEBHOOK_API_KEY?.trim() || undefined
