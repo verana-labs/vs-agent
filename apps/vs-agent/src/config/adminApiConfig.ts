@@ -50,8 +50,12 @@ export function validateAdminApiConfig(config: AdminApiConfig): string[] {
   return errors
 }
 
-export function resolveAdminCors(corsOrigins: string[], useCors: boolean | undefined): boolean | string[] {
-  return corsOrigins.length > 0 ? corsOrigins : (useCors ?? false)
+export function resolveCors(
+  adminCorsOrigins: string[],
+  useCors: boolean | undefined,
+): { admin: boolean | string[]; public: boolean } {
+  const publicCors = useCors ?? false
+  return { admin: adminCorsOrigins.length > 0 ? adminCorsOrigins : publicCors, public: publicCors }
 }
 
 function isLoopbackHttpOrigin(value: string): boolean {

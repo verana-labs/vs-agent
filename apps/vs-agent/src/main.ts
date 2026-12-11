@@ -63,7 +63,7 @@ import {
   ADMIN_API_PUBLIC_URL,
   ADMIN_API_TRUSTED_NETWORKS,
   ADMIN_V2_TAGS,
-  resolveAdminCors,
+  resolveCors,
   validateAdminApiConfig,
   DEFAULT_ADMIN_API_LOG_LEVEL,
   DEFAULT_AGENT_LOG_LEVEL,
@@ -141,6 +141,7 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
   const nestLogLevels = toNestLogLevels(ADMIN_API_LOG_LEVEL)
 
   const trustedNetworks = parseTrustedNetworks(ADMIN_API_TRUSTED_NETWORKS)
+  const resolvedCors = resolveCors(adminCorsOrigins, cors)
   const adminApp = await NestFactory.create(
     VsAgentModule.register(agent, publicApiBaseUrl, nestPlugins, {
       authMode: ADMIN_API_AUTH_MODE,
@@ -158,7 +159,7 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
     )
   }
   commonAppConfig(adminApp, {
-    cors: resolveAdminCors(adminCorsOrigins, cors),
+    cors: resolvedCors.admin,
     adminTags: ADMIN_TAGS,
   })
   await adminApp.listen(port)
@@ -167,7 +168,7 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
   const publicApp = await NestFactory.create(PublicModule.register(agent, publicApiBaseUrl), {
     logger: nestLogLevels,
   })
-  commonAppConfig(publicApp, { cors, publicApp: true })
+  commonAppConfig(publicApp, { cors: resolvedCors.public, publicApp: true })
   mountPublicPluginMiddleware(publicApp.getHttpAdapter().getInstance(), nestPlugins)
 
   // The dashboard reads its runtime config from index.html, so serve that one with it injected

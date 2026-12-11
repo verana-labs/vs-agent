@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveAdminCors, validateAdminApiConfig } from '../src/config/adminApiConfig'
+import { resolveCors, validateAdminApiConfig } from '../src/config/adminApiConfig'
 import { DEFAULT_ADMIN_API_TRUSTED_NETWORKS } from '../src/security/trustedNetworks'
 
 const base = {
@@ -89,12 +89,18 @@ describe('validateAdminApiConfig', () => {
   })
 })
 
-describe('resolveAdminCors', () => {
-  it('gives the allowlist precedence over USE_CORS', () => {
-    expect(resolveAdminCors(['https://app.example.io'], true)).toEqual(['https://app.example.io'])
+describe('resolveCors', () => {
+  it.each([
+    true,
+    false,
+  ])('gives the allowlist to the admin app and keeps USE_CORS=%s for the public app', useCors => {
+    expect(resolveCors(['https://app.example.io'], useCors)).toEqual({
+      admin: ['https://app.example.io'],
+      public: useCors,
+    })
   })
 
-  it.each([true, false])('falls back to USE_CORS=%s for an empty allowlist', useCors => {
-    expect(resolveAdminCors([], useCors)).toBe(useCors)
+  it.each([true, false])('gives USE_CORS=%s to both apps for an empty allowlist', useCors => {
+    expect(resolveCors([], useCors)).toEqual({ admin: useCors, public: useCors })
   })
 })
