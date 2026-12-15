@@ -301,16 +301,21 @@ describe('stored self-issued VTC revalidation', () => {
     expect(didsUpdate).not.toHaveBeenCalled()
   })
 
-  it('rebuilds when the stored proof uses a different cryptosuite', async () => {
-    const { agent, metadata, repositoryUpdate } = makeAgent()
+  describe.each([
+    'mldsa44-jcs-2024',
+    'mldsa65-jcs-2024',
+  ])('when the stored proof uses %s', storedCryptosuite => {
+    it('rebuilds with the configured cryptosuite', async () => {
+      const { agent, metadata, repositoryUpdate } = makeAgent()
 
-    await publish(agent, beforePublish)
-    storedEntry(metadata, JSC_URL).credential.proof.cryptosuite = 'mldsa44-jcs-2024'
+      await publish(agent, beforePublish)
+      storedEntry(metadata, JSC_URL).credential.proof.cryptosuite = storedCryptosuite
 
-    await publish(agent, beforePublish)
+      await publish(agent, beforePublish)
 
-    expect(repositoryUpdate).toHaveBeenCalledTimes(4)
-    expect(storedEntry(metadata, JSC_URL).credential.proof.cryptosuite).toBe('eddsa-jcs-2022')
+      expect(repositoryUpdate).toHaveBeenCalledTimes(4)
+      expect(storedEntry(metadata, JSC_URL).credential.proof.cryptosuite).toBe('eddsa-jcs-2022')
+    })
   })
 
   it('rebuilds when the proof names a verification method the DID Document no longer asserts', async () => {

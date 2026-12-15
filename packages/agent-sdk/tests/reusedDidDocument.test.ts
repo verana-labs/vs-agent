@@ -1,4 +1,4 @@
-import { DidDocument, DidDocumentService, VerificationMethod } from '@credo-ts/core'
+import { DidDocument, DidDocumentService, Kms, TypedArrayEncoder, VerificationMethod } from '@credo-ts/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -16,8 +16,29 @@ const SIGNING_KEY = `${DID}#z6Mkp3uGQYVyfKWvomdv8ykrwNxBv2vVRLadKZ1xNE6hC4W6`
 const UPDATE_KEY_MULTIBASE = 'z6Mkn3EhsVVM68RqmD1KVCqQQn27S2oNFSmYgG5Jmv1jHjTJ'
 const OID4VC_ISSUER_KEY = `${DID}#openid4vc-development-issuer`
 const OID4VC_VERIFIER_KEY = `${DID}#openid4vc-development-verifier`
-const MLDSA_KEY_MULTIBASE = 'uAQIDBAUGBwg'
-const MLDSA_KEY = `${DID}#${MLDSA_KEY_MULTIBASE}`
+
+/** A syntactically valid ML-DSA Multikey: the multicodec prefix carries the parameter set. */
+const mldsaMultibase = (alg: 'ML-DSA-44' | 'ML-DSA-65') =>
+  Kms.PublicJwk.fromPublicJwk({
+    kty: 'AKP',
+    alg,
+    pub: TypedArrayEncoder.toBase64Url(new Uint8Array(alg === 'ML-DSA-44' ? 1312 : 1952).fill(7)),
+  }).fingerprint
+
+const MLDSA_SUITES = [
+  { cryptosuite: 'mldsa44-jcs-2024', alg: 'ML-DSA-44', otherAlg: 'ML-DSA-65' },
+  { cryptosuite: 'mldsa65-jcs-2024', alg: 'ML-DSA-65', otherAlg: 'ML-DSA-44' },
+] as const
+
+const mldsaMethod = (alg: 'ML-DSA-44' | 'ML-DSA-65') => {
+  const publicKeyMultibase = mldsaMultibase(alg)
+  return new VerificationMethod({
+    id: `${DID}#${publicKeyMultibase}`,
+    controller: DID,
+    type: 'Multikey',
+    publicKeyMultibase,
+  })
+}
 
 const ed25519 = (id: string, publicKeyMultibase?: string) =>
   new VerificationMethod({ id, controller: DID, type: 'Ed25519VerificationKey2020', publicKeyMultibase })
@@ -52,24 +73,52 @@ describe('findSigningVerificationMethodId', () => {
     expect(findSigningVerificationMethodId(doc)).toBeUndefined()
   })
 
-  it('selects the authorized ML-DSA Multikey for the ML-DSA suite', () => {
-    const doc = v1Document()
-    doc.verificationMethod = [
-      ...(doc.verificationMethod ?? []),
-      new VerificationMethod({
-        id: MLDSA_KEY,
-        controller: DID,
-        type: 'Multikey',
-        publicKeyMultibase: MLDSA_KEY_MULTIBASE,
-      }),
-    ]
-    doc.assertionMethod = [SIGNING_KEY, MLDSA_KEY]
-
-    expect(findSigningVerificationMethodId(doc, 'mldsa44-jcs-2024')).toBe(MLDSA_KEY)
-  })
-
   it('keeps Ed25519 selection for non-ML-DSA suites', () => {
     expect(findSigningVerificationMethodId(v1Document(), 'eddsa-rdfc-2022')).toBe(SIGNING_KEY)
+  })
+
+  describe.each(MLDSA_SUITES)('with $cryptosuite', ({ cryptosuite, alg, otherAlg }) => {
+    it(`selects the authorized ${alg} Multikey`, () => {
+      const doc = v1Document()
+      const method = mldsaMethod(alg)
+      doc.verificationMethod = [...(doc.verificationMethod ?? []), method]
+      doc.assertionMethod = [SIGNING_KEY, method.id]
+
+      expect(findSigningVerificationMethodId(doc, cryptosuite)).toBe(method.id)
+    })
+
+    it(`selects the ${alg} Multikey when a ${otherAlg} Multikey is listed first`, () => {
+      const doc = v1Document()
+      const method = mldsaMethod(alg)
+      const other = mldsaMethod(otherAlg)
+      doc.verificationMethod = [...(doc.verificationMethod ?? []), other, method]
+      doc.assertionMethod = [SIGNING_KEY, other.id, method.id]
+
+      expect(findSigningVerificationMethodId(doc, cryptosuite)).toBe(method.id)
+    })
+
+    it(`returns nothing when only a ${otherAlg} Multikey is authorized`, () => {
+      const doc = v1Document()
+      const other = mldsaMethod(otherAlg)
+      doc.verificationMethod = [...(doc.verificationMethod ?? []), other]
+      doc.assertionMethod = [SIGNING_KEY, other.id]
+
+      expect(findSigningVerificationMethodId(doc, cryptosuite)).toBeUndefined()
+    })
+
+    it('ignores a Multikey whose base64url value is not an ML-DSA key', () => {
+      const doc = v1Document()
+      const notMldsa = new VerificationMethod({
+        id: `${DID}#uAQIDBAUGBwg`,
+        controller: DID,
+        type: 'Multikey',
+        publicKeyMultibase: 'uAQIDBAUGBwg',
+      })
+      doc.verificationMethod = [...(doc.verificationMethod ?? []), notMldsa]
+      doc.assertionMethod = [SIGNING_KEY, notMldsa.id]
+
+      expect(findSigningVerificationMethodId(doc, cryptosuite)).toBeUndefined()
+    })
   })
 })
 
@@ -135,22 +184,17 @@ describe('alignSigningKeyRelations', () => {
     expect(doc.authentication).toEqual([UPDATE_KEY])
   })
 
-  it('keeps an ML-DSA key in assertionMethod when it is also in the update log', () => {
-    const doc = v1Document()
-    doc.verificationMethod = [
-      ...(doc.verificationMethod ?? []),
-      new VerificationMethod({
-        id: MLDSA_KEY,
-        controller: DID,
-        type: 'Multikey',
-        publicKeyMultibase: MLDSA_KEY_MULTIBASE,
-      }),
-    ]
-    doc.authentication = [MLDSA_KEY]
-    doc.assertionMethod = [SIGNING_KEY, MLDSA_KEY]
+  describe.each(MLDSA_SUITES)('with $cryptosuite', ({ cryptosuite, alg }) => {
+    it(`keeps the ${alg} key in assertionMethod when it is also in the update log`, () => {
+      const doc = v1Document()
+      const method = mldsaMethod(alg)
+      doc.verificationMethod = [...(doc.verificationMethod ?? []), method]
+      doc.authentication = [method.id]
+      doc.assertionMethod = [SIGNING_KEY, method.id]
 
-    expect(alignSigningKeyRelations(doc, [MLDSA_KEY_MULTIBASE], 'mldsa44-jcs-2024')).toBe(false)
-    expect(doc.assertionMethod).toEqual([SIGNING_KEY, MLDSA_KEY])
+      expect(alignSigningKeyRelations(doc, [method.publicKeyMultibase as string], cryptosuite)).toBe(false)
+      expect(doc.assertionMethod).toEqual([SIGNING_KEY, method.id])
+    })
   })
 })
 

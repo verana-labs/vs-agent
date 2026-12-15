@@ -67,7 +67,13 @@ export { VtFlowService } from './services'
 export type { CreateIssuanceRequestParams, CreateOnboardingRequestParams } from './services'
 
 // Utils
-export { peerAnchorDid } from './utils'
+export {
+  MLDSA_CRYPTOSUITE_ALGORITHMS,
+  getMldsaAlgorithm,
+  getMultikeyMldsaAlgorithm,
+  peerAnchorDid,
+} from './utils'
+export type { MldsaAlgorithm, MldsaCryptosuite } from './utils'
 
 // Handlers
 export {

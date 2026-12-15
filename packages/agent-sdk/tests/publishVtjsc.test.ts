@@ -285,6 +285,7 @@ function agentPublishing(
   legacy: string[] = [],
   publicDids: { did?: string; alternativeDids?: string[] } = {},
   cryptosuite = 'eddsa-jcs-2022',
+  storedCryptosuite = 'eddsa-jcs-2022',
 ) {
   const vtFlowConfig = new VtFlowModuleConfig({ dataIntegrityCryptosuite: cryptosuite })
   const metadata = Object.fromEntries(
@@ -302,7 +303,7 @@ function agentPublishing(
               id: jscId(key.split(':').pop()!),
               '@context': ['https://www.w3.org/ns/credentials/v2'],
               credentialSubject: { digestSRI: digests[key] },
-              proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022' },
+              proof: { type: 'DataIntegrityProof', cryptosuite: storedCryptosuite },
             },
         didDocumentServiceId: `#${key}`,
       },
@@ -576,18 +577,54 @@ describe('reconcileVtjscPublications', () => {
     )
   })
 
-  it('rebuilds a VTJSC when its stored proof uses a different cryptosuite', async () => {
-    const digest = generateDigestSRI(jsonSchema('kept'))
-    const agent = agentPublishing([schemaRef(5)], { [schemaRef(5)]: digest }, [], {}, 'mldsa44-jcs-2024')
-    await reconcileVtjscPublications(agent as never, makeIndexer() as never)
+  describe.each([
+    { stored: 'eddsa-jcs-2022', configured: 'mldsa44-jcs-2024' },
+    { stored: 'eddsa-jcs-2022', configured: 'mldsa65-jcs-2024' },
+    { stored: 'mldsa44-jcs-2024', configured: 'mldsa65-jcs-2024' },
+    { stored: 'mldsa65-jcs-2024', configured: 'mldsa44-jcs-2024' },
+  ])('when the stored proof uses $stored and the agent is configured with $configured', ({
+    stored,
+    configured,
+  }) => {
+    it('rebuilds the VTJSC', async () => {
+      const digest = generateDigestSRI(jsonSchema('kept'))
+      const agent = agentPublishing([schemaRef(5)], { [schemaRef(5)]: digest }, [], {}, configured, stored)
+      await reconcileVtjscPublications(agent as never, makeIndexer() as never)
 
-    expect(createJsc).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({ schemaBaseId: '5', precomputedDigestSRI: digest }),
-    )
-    expect(reattachVtjscPublication).not.toHaveBeenCalled()
+      expect(createJsc).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ schemaBaseId: '5', precomputedDigestSRI: digest }),
+      )
+      expect(reattachVtjscPublication).not.toHaveBeenCalled()
+    })
+  })
+
+  describe.each([
+    'mldsa44-jcs-2024',
+    'mldsa65-jcs-2024',
+  ])('with a stored %s proof matching the configuration', cryptosuite => {
+    it('keeps the VTJSC', async () => {
+      const digest = generateDigestSRI(jsonSchema('kept'))
+      const agent = agentPublishing(
+        [schemaRef(5)],
+        { [schemaRef(5)]: digest },
+        [],
+        {},
+        cryptosuite,
+        cryptosuite,
+      )
+      await reconcileVtjscPublications(agent as never, makeIndexer() as never)
+
+      expect(createJsc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ schemaBaseId: '5' }),
+      )
+      expect(reattachVtjscPublication).toHaveBeenCalledWith(expect.anything(), schemaRef(5))
+    })
   })
 
   it('rebuilds a VTJSC an older agent published as a data model 1.1 credential', async () => {

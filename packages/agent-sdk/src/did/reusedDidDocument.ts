@@ -1,15 +1,15 @@
 import { DidDocument } from '@credo-ts/core'
+import { getMldsaAlgorithm, getMultikeyMldsaAlgorithm } from '@verana-labs/credo-ts-didcomm-vt-flow'
 
 const LINKED_VP_SERVICE_TYPE = 'LinkedVerifiablePresentation'
-const MLDSA44_CRYPTOSUITE = 'mldsa44-jcs-2024'
 const ED25519_SIGNING_VERIFICATION_METHOD_TYPES: readonly string[] = [
   'Ed25519VerificationKey2020',
   'Ed25519VerificationKey2018',
 ]
 
 /**
- * Selects the signing method authorized by `assertionMethod`: ML-DSA Multikey for the ML-DSA suite,
- * otherwise the first Ed25519 key. A did:webvh document written by v1 also types the update key as
+ * Selects the signing method authorized by `assertionMethod`: for an ML-DSA suite, the Multikey of
+ * that suite's parameter set (ML-DSA-44 or ML-DSA-65), otherwise the first Ed25519 key. A did:webvh document written by v1 also types the update key as
  * `Ed25519VerificationKey2020`, so the type alone does not identify it.
  */
 export function findSigningVerificationMethodId(
@@ -18,11 +18,12 @@ export function findSigningVerificationMethodId(
 ): string | undefined {
   const assertionMethods = didDocument.assertionMethod ?? []
   const verificationMethods = didDocument.verificationMethod ?? []
-  if (cryptosuite === MLDSA44_CRYPTOSUITE) {
+  const mldsaAlgorithm = getMldsaAlgorithm(cryptosuite)
+  if (mldsaAlgorithm) {
     return assertionMethods
       .filter((method): method is string => typeof method === 'string')
       .map(id => verificationMethods.find(method => method.id === id))
-      .find(method => method?.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'))?.id
+      .find(method => method && getMultikeyMldsaAlgorithm(method) === mldsaAlgorithm)?.id
   }
 
   const [first] = assertionMethods
@@ -51,7 +52,7 @@ export function alignSigningKeyRelations(
   const verificationMethods = didDocument.verificationMethod ?? []
   const mldsaKeyIds = new Set(
     verificationMethods
-      .filter(method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'))
+      .filter(method => getMultikeyMldsaAlgorithm(method) !== undefined)
       .map(method => method.id),
   )
   const updateKeyIds = verificationMethods
