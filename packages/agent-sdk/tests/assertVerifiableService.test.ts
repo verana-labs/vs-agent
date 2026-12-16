@@ -65,6 +65,16 @@ describe('assertVerifiableService: VS-CONN-VS trust resolution', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('signature check failed'))
   })
 
+  it('resolves the peer through the configured DID resolver', async () => {
+    resolveDID.mockResolvedValue({ verified: true, outcome: 'verified' })
+    const didResolver = { resolve: vi.fn() } as never
+    const hook = assertVerifiableService({ verifiablePublicRegistries, didResolver, logger: logger as never })
+
+    await hook({ agentContext: {} as never, peerDid: PEER_DID, connectionId: 'conn-1' })
+
+    expect(resolveDID).toHaveBeenCalledWith(PEER_DID, expect.objectContaining({ didResolver }))
+  })
+
   it('refuses the peer and logs when resolution throws', async () => {
     resolveDID.mockRejectedValue(new Error('registry unreachable'))
 
