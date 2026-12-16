@@ -24,7 +24,7 @@ import { feeGranterFor } from '../blockchain/feePreflight'
 import { triggerResolverForOwnDid } from '../blockchain/triggerResolver'
 import { HOLDER_PARTICIPANT_TYPE, ISSUER_PARTICIPANT_TYPE } from '../types'
 import { waitUntilOwnDidIsPubliclyResolvable } from '../utils/didReadiness'
-import { isCredentialSchemaArchived } from '../utils/vtjscResolver'
+import { isArchived } from '../utils/vtjscResolver'
 import { VtFlowOrchestrator } from '../vtFlow/VtFlowOrchestrator'
 import { repairIssuance } from '../vtFlow/issuanceRepair'
 import { composeEcsClaims } from '../utils/ecsClaims'
@@ -539,11 +539,10 @@ export class EcsBootstrapService {
     const ecosystem = schema
       ? await this.indexer!.getEcosystem(schema.ecosystem_id).catch(() => undefined)
       : undefined
-    const archived =
-      !schema ||
-      !ecosystem ||
-      (await isCredentialSchemaArchived({ getEcosystem: async () => ecosystem }, schema))
-    if (archived || !trusted.includes(ecosystem.did)) {
+    if (schema && isArchived(schema, ecosystem)) {
+      throw new Error(`the ECS Service schema ${schemaId} or its Ecosystem is archived`)
+    }
+    if (!ecosystem || !trusted.includes(ecosystem.did)) {
       throw new Error(
         `the ECS Service schema ${schemaId} belongs to ecosystem ${ecosystem?.did ?? '<unresolvable>'}, which TRUSTED_ECS_ECOSYSTEM_DIDS does not list`,
       )

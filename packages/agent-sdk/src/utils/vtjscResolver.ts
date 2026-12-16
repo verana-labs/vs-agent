@@ -34,6 +34,14 @@ export function memoizedSchemaReader(reader: IndexerSchemaReader): IndexerSchema
   }
 }
 
+/** Tells if the schema or its Ecosystem is archived. */
+export function isArchived(
+  schema: Pick<CredentialSchemaDto, 'archived'>,
+  ecosystem: Pick<EcosystemDto, 'archived'> | undefined,
+): boolean {
+  return Boolean(schema.archived || ecosystem?.archived)
+}
+
 /**
  * [VSA-VTI-ECS-SELF-4]: tells if a schema is archived or belongs to an archived Ecosystem. The
  * agent does not issue its own credential for such a schema, and advertises no OpenID4VC
@@ -44,8 +52,7 @@ export async function isCredentialSchemaArchived(
   schema: Pick<CredentialSchemaDto, 'archived' | 'ecosystem_id'>,
 ): Promise<boolean> {
   if (schema.archived) return true
-  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id)
-  return Boolean(ecosystem?.archived)
+  return isArchived(schema, await indexer.getEcosystem(schema.ecosystem_id))
 }
 
 /**
