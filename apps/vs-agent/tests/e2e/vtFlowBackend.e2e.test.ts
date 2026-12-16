@@ -158,6 +158,7 @@ describe('v4 vt-flow driven by an onboarding backend on a live chain and indexer
         autoOfferCredential: true,
         autoAcceptCredentialOffer: true,
         assertVerifiableService: async ({ peerDid }) => !peerDid.startsWith('did:peer:'),
+        isParticipantPending: async context => orchestrator.isParticipantPending(context),
         buildCredentialOffer: async ({ record }) => orchestrator.buildDirectIssuanceOffer(record.id),
         onBeforeCredentialIssued: async ({ record, credential }) =>
           orchestrator.onCredentialIssued(record.id, credential as never),
@@ -523,7 +524,7 @@ describe('v4 vt-flow driven by an onboarding backend on a live chain and indexer
   )
 
   it(
-    'sends the renewal that arrived while the credential was held back by a failed anchoring, once it completes',
+    'restarts the flow when a renewal arrives while a failed anchoring holds back the credential',
     async () => {
       const validatorChain = validator.veranaChain!
       const estimateFee = validatorChain.estimateFee.bind(validatorChain)
@@ -556,25 +557,18 @@ describe('v4 vt-flow driven by an onboarding backend on a live chain and indexer
         validatorChain.estimateFee = estimateFee
       }
 
-      const { txHash } = await operatorChain.renewParticipantOP(holderId)
-      await untilHandled(applicant, txHash)
-      expect((await applicantFlows.getFlow(holderSid)).flowState).toBe(VtFlowState.CredOffered)
-      expect((await validatorFlows.getFlow(holderSid)).flowState).toBe(VtFlowState.CredOffered)
-
-      expect((await validatorFlows.validateFlow(holderSid, {})).issuance?.tx?.status).toBe(
-        VtFlowTxStatus.Succeeded,
-      )
+      await operatorChain.renewParticipantOP(holderId)
       const renewed = await untilState(validatorFlows, holderSid, VtFlowState.Validating)
       const renewedHeld = await untilState(applicantFlows, holderSid, VtFlowState.Validating)
-      expect(statesOf(renewed.id).slice(-4)).toEqual([
+      expect(renewed.validation).toBeUndefined()
+      expect(renewed.issuance).toBeUndefined()
+      expect(statesOf(renewed.id).slice(-3)).toEqual([
         VtFlowState.CredOffered,
-        VtFlowState.Completed,
         VtFlowState.AwaitingOr,
         VtFlowState.Validating,
       ])
-      expect(statesOf(renewedHeld.id).slice(-4)).toEqual([
+      expect(statesOf(renewedHeld.id).slice(-3)).toEqual([
         VtFlowState.CredOffered,
-        VtFlowState.Completed,
         VtFlowState.OrSent,
         VtFlowState.Validating,
       ])

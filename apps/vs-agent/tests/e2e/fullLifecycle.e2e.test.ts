@@ -100,12 +100,12 @@ const ecsSchema = (title: string) =>
     required: ['credentialSubject'],
   })
 
-// every digest is supplied, so building the credential never fetches the referenced resources
-vi.mock('axios', () => ({
-  default: { get: vi.fn(async (url: string) => ({ data: Buffer.from(`bytes of ${url}`) })) },
-}))
-
 const ecsClaims: EcsClaims = {
+  localResources: {
+    'https://example.com/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    'https://example.com/terms.html': '<html>terms</html>',
+    'https://example.com/privacy.html': '<html>privacy</html>',
+  },
   service: {
     name: 'Test Service',
     type: 'WEB_PORTAL',
@@ -258,7 +258,7 @@ describe('v4 full lifecycle on a live chain and indexer', () => {
     })
     validator.didcomm.registerInboundTransport(new SubjectInboundTransport(validatorMessages))
     validator.didcomm.registerOutboundTransport(new SubjectOutboundTransport(subjectMap))
-    validator.dids.config.resolvers.unshift(resolver)
+    validator.dids.config.resolvers.unshift(resolver, ecosystemResolver)
     await validator.initialize()
     await resolver.registerAgent(validator)
     validatorEvents = vi.spyOn(validator.events, 'emit')
