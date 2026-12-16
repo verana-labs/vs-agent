@@ -33,6 +33,21 @@ export interface VsAgentNestPlugin {
   registerIndexerHandlers?: (registry: IndexerHandlerRegistry) => void
 }
 
+/**
+ * What the agent hands to the `createVsAgentPlugin` of an external plugin package. One object, so
+ * that the agent can hand over more later without breaking the plugins that exist: fields are
+ * added to it, never removed or renamed.
+ */
+export interface VsAgentPluginContext {
+  /** The environment of the process of the agent: all of it, not only the variables of the plugin. */
+  env: NodeJS.ProcessEnv
+}
+
+/** What an external plugin package exports as `createVsAgentPlugin`. */
+export type VsAgentPluginFactory = (
+  context: VsAgentPluginContext,
+) => VsAgentNestPlugin | Promise<VsAgentNestPlugin>
+
 export const ISSUER_PARTICIPANT_TYPE = 1
 export const VERIFIER_PARTICIPANT_TYPE = 2
 export const ISSUER_GRANTOR_PARTICIPANT_TYPE = 3
