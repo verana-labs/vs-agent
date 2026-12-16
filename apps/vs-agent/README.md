@@ -328,27 +328,64 @@ export function createVsAgentPlugin(env: NodeJS.ProcessEnv): VsAgentNestPlugin {
 
 This is the same object the built-in plugins return (see [`packages/plugin-chat`](../../packages/plugin-chat)). External plugins are loaded after the built-in ones and take part in the agent in the same way: their Credo modules are registered on the agent, and their controllers are served by the Admin API and listed in its Swagger UI.
 
-The package lists as `peerDependencies`, not as `dependencies`, everything it must share with the agent: `@credo-ts/core`, `@credo-ts/didcomm`, `@verana-labs/vs-agent-sdk`, `@nestjs/common`, `@nestjs/swagger`, `class-validator` and `class-transformer`. A Credo module or a Nest controller that runs on its own copy of one of these does not work, because the dependency injection container and the decorator metadata are kept per copy.
+**The rules of the specification.** For the VS Agent specification an external plugin is an extension protocol module, and [[VSA-ADM-DC-EXT]](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#vsa-adm-dc-ext-extension-protocol-modules) binds its controllers and its events:
 
-The package can be CommonJS or an ES module. The agent loads it with `require`, so an ES module must not use top-level `await`.
+- Its methods live under `/v2/didcomm/{module}`, where `{module}` is in kebab-case and is the name the plugin gives in `didcommModules`, which `GET /v2/didcomm/protocols` reports ([VSA-ADM-DC-EXT-1]).
+- A method that sends a message is `POST /v2/didcomm/{module}/{action}`, with `connectionId` in the request body and the `id` of the sent message in the response ([VSA-ADM-DC-EXT-2]).
+- A module that stores records exposes them as a paginated collection, and one record by its identifier ([VSA-ADM-DC-EXT-3]).
+- Each inbound message is delivered as an event `didcomm.{module}.{message-type}-received`, whose `data` carries `connectionId` and `threadId` ([VSA-ADM-DC-EXT-4]).
+
+**Names.** The `name` of the plugin, the keys of its Credo modules and the `module` names of its `didcommModules` must be its own. The agent refuses to start when one of them is taken by the agent itself (the Credo modules `askar`, `anoncreds`, `dids`, `jsonLd`, `didcomm`, `parentConnection` and `vtFlow`, and every path segment the agent serves under `/v2/didcomm`), by a built-in plugin (`chat`, `mrtd`, `openid4vc` and `vt-flow` are reserved names, loaded or not) or by another external plugin.
+
+**Shared packages.** The package lists as `peerDependencies`, not as `dependencies`, everything it must share with the agent: `@credo-ts/core`, `@credo-ts/didcomm`, `@verana-labs/vs-agent-sdk`, `@nestjs/common`, `@nestjs/swagger`, `class-validator` and `class-transformer`. A Credo module or a Nest controller that runs on its own copy of one of these does not work, because the dependency injection container and the decorator metadata are kept per copy. The agent checks this at startup, before it runs any code of the package, and refuses to start when the plugin would use a copy of its own. It also compares the range the package gives for `@verana-labs/vs-agent-sdk` with the SDK it runs, and logs a warning when they do not match.
+
+**Module format.** The package can be CommonJS or an ES module. The agent loads it with `require`, so an ES module must not use top-level `await`.
+
+#### What a plugin can do
+
+A plugin is not sandboxed. It runs in the process of the agent, with everything the agent has:
+
+- the wallet and its keys, the mnemonic of the Verana account, and every variable of the environment;
+- the Admin API, where its controllers sit behind the same guard as the others;
+- the public API, where its `publicMiddleware` adds routes that **no authentication protects**;
+- the handlers of the indexer events, which its `registerIndexerHandlers` can wrap.
+
+Install a plugin only when you trust its package and the dependencies of that package as you trust the agent itself, and pin what you install (see below).
 
 #### Installing it in the image
+
+Keep a `package.json` and its `package-lock.json` for the plugin directory next to your Dockerfile. The lock file pins the plugin and every dependency of it, so that two builds of the same Dockerfile give the same image:
+
+```json
+{
+  "name": "vs-agent-plugins",
+  "private": true,
+  "dependencies": {
+    "@acme/vs-agent-plugin-example": "1.2.0"
+  }
+}
+```
+
+```bash
+# Writes package-lock.json. Run it again when you change package.json, and commit both files.
+npm install --package-lock-only --omit=dev --legacy-peer-deps
+```
 
 ```dockerfile
 FROM veranalabs/vs-agent:<version>
 
-RUN mkdir -p apps/vs-agent/plugins && cd apps/vs-agent/plugins \
-    && npm init -y > /dev/null \
-    && npm install --omit=dev --legacy-peer-deps @acme/vs-agent-plugin-example@<version>
+COPY package.json package-lock.json apps/vs-agent/plugins/
+RUN cd apps/vs-agent/plugins && npm ci --omit=dev --legacy-peer-deps
 
 ENV VS_AGENT_PLUGIN_PACKAGES=@acme/vs-agent-plugin-example
 ```
 
-- The **plugin directory** is `apps/vs-agent/plugins` (`/www/apps/vs-agent/plugins` in the image), unless `VS_AGENT_PLUGIN_DIR` names another one. `npm init -y` gives it a `package.json` of its own, so that npm installs the plugin there and leaves the dependencies of the agent alone.
-- **`--legacy-peer-deps`** tells npm to install the dependencies of the plugin and not its peer dependencies. Node then finds those higher up the directory tree, in the copies of the agent. This is why the plugin directory must be inside the tree of the agent.
+- The **plugin directory** is `apps/vs-agent/plugins` (`/www/apps/vs-agent/plugins` in the image), unless `VS_AGENT_PLUGIN_DIR` names another one. It has a `package.json` of its own, so that npm installs the plugin there and leaves the dependencies of the agent alone.
+- **`npm ci`** installs what the lock file says and nothing else, and fails when `package.json` and the lock file disagree.
+- **`--legacy-peer-deps`** tells npm to install the dependencies of the plugin and not its peer dependencies. Node then finds those higher up the directory tree, in the copies of the agent. This is why the plugin directory must be inside the tree of the agent. Give the flag to both commands.
 - **`VS_AGENT_PLUGIN_PACKAGES`** takes several names separated by commas. They are loaded in the order given.
 
-The agent refuses to start when a package named in `VS_AGENT_PLUGIN_PACKAGES` is not installed, fails while it loads, does not export `createVsAgentPlugin`, or when that function throws. The reason is logged with the other configuration errors. A protocol the deployment asked for is never skipped silently.
+The agent refuses to start when a package named in `VS_AGENT_PLUGIN_PACKAGES` is not installed, would use its own copy of a shared package, fails while it loads, does not export `createVsAgentPlugin`, takes a name that is taken, or when that function throws. The reason is logged with the other configuration errors, in one line per package. With `ADMIN_API_LOG_LEVEL=debug` the agent also logs the whole error with its stack, which is where the author of a plugin finds the line that failed. A protocol the deployment asked for is never skipped silently.
 
 To learn which of the plugin's protocols a peer supports, add them to the queries of `discovery.json` (see [Agent feature discovery](#agent-feature-discovery)).
 
