@@ -17,6 +17,18 @@ export class RequestMrzBodyDto {
   @IsString()
   @IsNotEmpty()
   connectionId!: string
+
+  @ApiPropertyOptional({
+    description:
+      'Thread this request is a step of, sent as the parent thread (`pthid`) of the request. A controller ' +
+      'that asks for the MRZ as part of an enclosing exchange names that exchange here, so that the peer ' +
+      'can tell which flow the request belongs to.',
+    example: 'b2c3d4e5-6789-01ab-cdef-234567890abc',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  parentThreadId?: string
 }
 
 export class RequestEmrtdDataBodyDto {
@@ -59,7 +71,10 @@ export class V2DidcommMrtdController {
   @ApiCreatedResponse({ description: 'The sent message', type: SentMrtdMessageDto })
   @ApiNotFoundResponse({ description: 'No connection with the given id, or the module is not served' })
   public async requestMrz(@Body() body: RequestMrzBodyDto): Promise<SentMrtdMessageDto> {
-    const { messageId } = await this.agent.modules.mrtd.requestMrzString({ connectionId: body.connectionId })
+    const { messageId } = await this.agent.modules.mrtd.requestMrzString({
+      connectionId: body.connectionId,
+      parentThreadId: body.parentThreadId,
+    })
 
     return { id: messageId }
   }

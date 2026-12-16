@@ -72,7 +72,7 @@ Here is a couple of variables that you may want to take care in case of troubles
 | --------------- | -------------------------------------------------------------------- | ------------- |
 | AGENT_LOG_LEVEL | Agent log level: trace, debug, info, warn, error or off              | warn          |
 | ADMIN_API_LOG_LEVEL | Administration API log level, same values                        | info          |
-| USE_CORS        | Enable Cross-Origin Resource Sharing, set it to `true` (only for development purposes) | false         |
+| USE_CORS        | Enable Cross-Origin Resource Sharing for any origin, set it to `true` (only for development purposes). It applies to the public API only: the Admin API answers CORS for the origins of `ADMIN_API_CORS_ORIGINS` and for no other | false         |
 | AGENT_UNSAFE_SKIP_OWN_AUTHORIZATION | DEMO ONLY, not in the spec. Set it to `true` to mint credential offers and presentation requests without an own active ISSUER or VERIFIER Participant. The check still runs and logs its failure. Use it only for demo services that wallets must refuse | false |
 | ENABLE_PUBLIC_API_SWAGGER  | Enable Swagger documentation for public API (recommended only for development environments) | false |
 
@@ -148,7 +148,9 @@ These variables connect the agent to the Verana network (permission management, 
 
 Every vt-flow session is gated on trust resolution: the peer DID must resolve to a Verifiable Service whose trust chain reaches a production registry. A self-signed ECS credential is not enough.
 
-As allowed by [VS-CONN-VS], a Validator still accepts a peer that is not a Verifiable Service yet when the request is an ECS Organization, Persona or Service issuance — otherwise no agent could ever onboard. The exemption is not granted on the peer's word: for an onboarding request the peer must own a `PENDING` Participant entry naming this agent as its validator, and for a direct issuance request this agent must hold an active ISSUER Participant for the requested schema. In both cases the schema must be an ECS Organization, Persona or Service schema of an ecosystem listed in `TRUSTED_ECS_ECOSYSTEM_DIDS`. An Applicant never exempts its Validator: the peer it contacts must always be a Verifiable Service.
+As allowed by [VS-CONN-VS], a Validator still accepts a peer that is not a Verifiable Service yet when the request is an ECS Organization, Persona or Service issuance — otherwise no agent could ever onboard. The exemption is not granted on the peer's word: the request must be an onboarding request, the peer must own a `PENDING` Participant entry naming this agent as its validator, and the schema must be an ECS Organization, Persona or Service schema of an ecosystem listed in `TRUSTED_ECS_ECOSYSTEM_DIDS`. A direct issuance request never qualifies, as it names no Participant entry. An Applicant never exempts its Validator: the peer it contacts must always be a Verifiable Service.
+
+A Validator accepts a direct issuance request only for a schema that is not archived and whose `holder_onboarding_mode` is `PERMISSIONLESS`, and only when it holds an active ISSUER Participant for that schema whose `vs_operator` is the agent account. It refuses any other direct issuance request with `vt-flow.invalid-schema-id`, and checks a request resent after a refusal again. The ECS Organization, Persona and Service schemas use `ISSUER_ONBOARDING_PROCESS`, so the agent never issues them to another party by direct issuance.
 
 #### Admin API authentication
 
@@ -160,14 +162,17 @@ The Admin API is served on a single port (`ADMIN_API_PORT`). Each request is cla
 | `ADMIN_API_TRUSTED_NETWORKS`             | OPTIONAL | Comma-separated CIDR blocks served without authentication, in both modes. Default `127.0.0.0/8,::1/128`. Keep the source address of every public reverse proxy or ingress OUT of these blocks, otherwise internet traffic is served unauthenticated. |
 | `ADMIN_API_PUBLIC_URL`                   | CONDITIONAL | Public `https://` origin (no trailing path) where external callers reach the Admin API. Required when `ADMIN_API_AUTH_MODE` is `corporation`, must not be set otherwise. Published in the agent's DID Document as the `VsAgentAdminAPI` service. |
 | `ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS` | CONDITIONAL | Comma-separated allowlist of Verana account addresses accepted as external callers. Required non-empty when `ADMIN_API_AUTH_MODE` is `corporation`. It is the sole authorization mechanism for external callers. |
+| `ADMIN_API_CORS_ORIGINS`                 | OPTIONAL | Comma-separated allowlist of browser origins (`https://` scheme + host + optional port, no trailing path; `http://` only for `localhost`, `127.0.0.1` and `[::1]`) that may call the Admin API cross-origin. The Admin API answers CORS for these origins only, independently of `USE_CORS`. With an empty list it allows no cross-origin call. A listed origin still needs a bearer token when it reaches the agent as an external request. A trusted-network request carries no token: a listed origin open in a browser inside `ADMIN_API_TRUSTED_NETWORKS` can call every Admin API method, and so can a script injected into that origin. In `internal` mode this is the only effect of the list, and the agent logs a warning at startup. |
 
 > **Note:** This feature is currently under active development. The interface and behavior may change in future releases.
 
 ### Agent feature discovery
 
-When connecting to other agents, VS-A tries to get information from them in order to know what capabilities they support and adapt the flow to it. For example, it can request for user's preferred language to send messages using their locale, or NFC reading capability, to ask users to tap NFC tags and read their content (or fall back to another method in case they don't support that).
+When connecting to other agents, VS-A tries to get information from them in order to know what capabilities they support and adapt the flow to it. For example, it can request for user's preferred language to send messages using their locale, or NFC reading capability, to ask users to tap NFC tags and read their content (or fall back to another method in case they don't support that). It asks again when a peer accepts one of its invitations on a connection it already has, since the peer may have gained capabilities since it first connected.
 
-VS-A fetches capabilities from the `discovery.json` file (which is located at at `/www/apps/vs-agent/discovery.json` in the deployed container) to determine available features. If you want to customize the capabilities to look for, replace the volume at this path with your own `discovery.json` file.
+VS-A reads the features to ask for from the `discovery.json` file, located at `/www/apps/vs-agent/discovery.json` in the deployed container. If you want to customize the capabilities to look for, mount your own `discovery.json` at this path. A `discovery.json` in the working directory of the agent takes precedence, and without any the agent asks its peers nothing.
+
+The controller receives each answer on the events webhook, as a `didcomm.discover-features.disclose-received` event: `connectionId`, `threadId` (the thread of the query) and `features`, each with its `featureType`, `id` and own properties (`roles` for a protocol, `value` for a capability, for example `mrtd.emrtd-read-support`). A disclosure is not a connection state change, so no `didcomm.connections.state-updated` is emitted for it.
 
 ### ECS credential claims
 
@@ -428,4 +433,4 @@ services:
 
 ## API
 
-The Administration API is the [Administration API](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#administration-api) of the VS Agent specification. Swagger UI and the OpenAPI document are served at `/api` on `ADMIN_API_PORT`, to callers from `ADMIN_API_TRUSTED_NETWORKS` only.
+The Administration API is the [Administration API](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#administration-api) of the VS Agent specification. Swagger UI and the OpenAPI document are served at `/api` on `ADMIN_API_PORT`, to callers from `ADMIN_API_TRUSTED_NETWORKS` only. A controller written against 1.x finds what changed in [`docs/migration-1.x-to-2.0.md`](../../docs/migration-1.x-to-2.0.md).

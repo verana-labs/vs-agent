@@ -66,11 +66,27 @@ export class SendProfileBodyDto {
   @IsBoolean()
   sendBackYours?: boolean
 
-  @ApiPropertyOptional({ description: 'Thread of the message this profile answers' })
+  @ApiPropertyOptional({
+    description:
+      'Thread of the request-profile or profile message this profile answers (`threadId` of the ' +
+      '`didcomm.user-profile.request-profile-received` or `didcomm.user-profile.profile-received` event)',
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   threadId?: string
+
+  @ApiPropertyOptional({
+    description:
+      'Thread this profile is a step of, sent as the parent thread (`pthid`) of the message. A peer that ' +
+      'runs several exchanges inside one enclosing protocol thread uses it to tell which thread the ' +
+      'profile belongs to.',
+    example: 'b2c3d4e5-6789-01ab-cdef-234567890abc',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  parentThreadId?: string
 }
 
 export class RequestProfileBodyDto {

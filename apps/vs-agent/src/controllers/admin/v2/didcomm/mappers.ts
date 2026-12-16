@@ -42,7 +42,9 @@ export function toBasicMessageDto(record: DidCommBasicMessageRecord): BasicMessa
     role: record.role,
     content: record.content,
     sentTime: record.sentTime,
+    threadId: record.threadId,
     createdAt: record.createdAt,
+    parentThreadId: record.parentThreadId,
   }
 }
 
@@ -148,6 +150,7 @@ export async function toPresentationDto(
         : [],
     verified: (record.isVerified ?? false) && !awaitsTrustDecision(record),
     threadId: record.threadId,
+    parentThreadId: record.parentThreadId,
     errorMessage: record.errorMessage,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt ?? record.createdAt,
@@ -181,6 +184,7 @@ export async function toCredentialExchangeDto(
     state: record.state,
     role: record.role,
     threadId: record.threadId,
+    parentThreadId: record.parentThreadId,
     connectionId: record.connectionId,
     credentialDefinitionId: anonCredsMetadata?.credentialDefinitionId,
     schemaId: anonCredsMetadata?.schemaId,

@@ -127,6 +127,7 @@ export const setupAgent = async ({
             (await orchestrator?.checkEcsIssuanceExemption(context)) ?? false,
           checkParticipantId: async context => (await orchestrator?.checkParticipantId(context)) ?? false,
           isParticipantPending: async context => (await orchestrator?.isParticipantPending(context)) ?? false,
+          checkSchemaId: async context => (await orchestrator?.checkSchemaId(context)) ?? false,
           autoAcceptCredentialOffer: true,
           verifyCredential: async ({ record }) => {
             if (!orchestrator) {
@@ -241,13 +242,16 @@ export function buildOpenApiDocument(app: INestApplication, adminTags: Record<st
   return SwaggerModule.createDocument(app, builder.build())
 }
 
-export function commonAppConfig(
-  app: INestApplication,
-  cors?: boolean,
-  publicApp: boolean = false,
-  serveSwagger: boolean = true,
-  adminTags: Record<string, string> = {},
-) {
+export interface CommonAppConfigOptions {
+  cors?: boolean | string[]
+  publicApp?: boolean
+  serveSwagger?: boolean
+  adminTags?: Record<string, string>
+}
+
+export function commonAppConfig(app: INestApplication, options: CommonAppConfigOptions = {}) {
+  const { cors, publicApp = false, serveSwagger = true, adminTags = {} } = options
+
   // Versioning
   app.enableVersioning({
     type: VersioningType.URI,
@@ -265,9 +269,10 @@ export function commonAppConfig(
   app.useGlobalFilters(new ErrorEnvelopeFilter(app.get(HttpAdapterHost).httpAdapter))
 
   // CORS
-  if (cors) {
+  const corsOrigin = cors === true ? '*' : Array.isArray(cors) && cors.length > 0 ? cors : undefined
+  if (corsOrigin) {
     app.enableCors({
-      origin: '*',
+      origin: corsOrigin,
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
       allowedHeaders: 'Content-Type,Authorization',
     })

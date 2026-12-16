@@ -230,6 +230,26 @@ describe('applyStateMutation', () => {
     expect(findAllByQuery).not.toHaveBeenCalled()
   })
 
+  it('keeps the linked VP of the credential that replaced the revoked one', async () => {
+    const { agent, metadataStore, didRecord } = revokedHolderAgent({
+      formatData: { credential: { dataIntegrity: { credential: { id: CREDENTIAL_ID } } } },
+    })
+    metadataStore['_vt/vtc']['https://council/jsc.json'] = {
+      credential: { id: 'urn:uuid:replacement' },
+      verifiablePresentation: { id: 'https://agent/vp.json' },
+      didDocumentServiceId: 'did:web:agent#vtc-1',
+    }
+    didRecord.didDocument.service.push({ id: 'did:web:agent#vtc-1' })
+
+    await removeHolderTrustCredentialIfRevoked(agent as never, '12')
+
+    expect(metadataStore['_vt/vtc']['https://validator/jsc.json']).toBeUndefined()
+    expect(metadataStore['_vt/vtc']['https://council/jsc.json']).toBeDefined()
+    expect(didRecord.didDocument.service).toEqual([
+      expect.objectContaining({ id: 'did:web:agent#vtc-1', serviceEndpoint: 'https://agent/vp.json' }),
+    ])
+  })
+
   it('warns and leaves the linked VP when the exchange carries no credential id', async () => {
     const { agent, metadataStore, didRecord, deleteV1ById, deleteV2ById, logger } = revokedHolderAgent({
       formatData: { credential: {} },

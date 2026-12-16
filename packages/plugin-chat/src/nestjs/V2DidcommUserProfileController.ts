@@ -43,6 +43,7 @@ export class V2DidcommUserProfileController {
       connectionId: body.connectionId,
       profileData: profile,
       threadId: body.threadId,
+      parentThreadId: body.parentThreadId,
       sendBackYours: body.sendBackYours,
     })
 
