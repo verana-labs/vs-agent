@@ -55,7 +55,8 @@ export function resolveCors(
   useCors: boolean | undefined,
 ): { admin: boolean | string[]; public: boolean } {
   const publicCors = useCors ?? false
-  return { admin: adminCorsOrigins.length > 0 ? adminCorsOrigins : publicCors, public: publicCors }
+  // The Admin API allows the listed origins only: USE_CORS never opens it to every origin
+  return { admin: adminCorsOrigins.length > 0 ? adminCorsOrigins : false, public: publicCors }
 }
 
 function isLoopbackHttpOrigin(value: string): boolean {
