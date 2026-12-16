@@ -140,6 +140,18 @@ async function signLinkedDataProofPresentation(
   })
 }
 
+type StoredTrustCredential = {
+  credential?: { id?: string }
+  verifiablePresentation?: { id?: string }
+  didDocumentServiceId?: string
+  integrityData?: string
+  attached?: boolean
+}
+
+function storedTrustCredentials(didRecord: DidRecord): [string, StoredTrustCredential][] {
+  return Object.entries((didRecord.metadata.get('_vt/vtc') ?? {}) as Record<string, StoredTrustCredential>)
+}
+
 export function findMetadataEntry(
   didRecord: DidRecord,
   key: '_vt/vtc' | '_vt/jsc',
@@ -197,19 +209,29 @@ export async function saveMetadataEntry(
     }
     delete record[found.schemaId]
   }
+  if (key === '_vt/vtc') {
+    const presentationId = trustPresentationId(verifiablePresentation)
+    for (const [schemaId, entry] of Object.entries(record)) {
+      if (schemaId === ref || entry?.verifiablePresentation?.id !== presentationId) continue
+      record[schemaId] = { ...entry, attached: false }
+    }
+  }
   record[ref] = {
     ...(typeof typeMetadata === 'string' ? { typeMetadata } : {}),
     credential: trustCredentialEntry(credential),
     verifiablePresentation: trustPresentationEntry(verifiablePresentation),
     didDocumentServiceId,
   }
-  didRecord.didDocument?.service?.push(
-    new DidDocumentService({
-      id: didDocumentServiceId,
-      serviceEndpoint: trustPresentationId(verifiablePresentation)!,
-      type: 'LinkedVerifiablePresentation',
-    }),
-  )
+  if (didRecord.didDocument?.service) {
+    didRecord.didDocument.service = [
+      ...didRecord.didDocument.service.filter(s => s.id !== didDocumentServiceId),
+      new DidDocumentService({
+        id: didDocumentServiceId,
+        serviceEndpoint: trustPresentationId(verifiablePresentation)!,
+        type: 'LinkedVerifiablePresentation',
+      }),
+    ]
+  }
   didRecord.metadata.set(key, record)
   await updateDidRecord(agent, didRecord)
 }
@@ -326,15 +348,91 @@ export async function createJsc(
 export async function removeTrustCredential(agent: VsAgent, schemaId: string, key: '_vt/jsc' | '_vt/vtc') {
   const didRecord = await getDidRecord(agent)
   const record = findMetadataEntry(didRecord, key, schemaId, schemaId)
-  // Currently, we only use one serviceEndpoint per ID.
-  // In the future, if multiple serviceEndpoints exist for the same ID,
-  // we should review the serviceEndpoint content and remove only the specific one.
   if (record?.didDocumentServiceId && didRecord.didDocument?.service) {
     didRecord.didDocument.service = didRecord.didDocument.service.filter(
       s => s.id !== record.didDocumentServiceId,
     )
+    const candidates =
+      key === '_vt/vtc'
+        ? storedTrustCredentials(didRecord)
+            .reverse()
+            .filter(
+              ([entrySchemaId, entry]) =>
+                entrySchemaId !== record.schemaId &&
+                entry.didDocumentServiceId === record.didDocumentServiceId &&
+                entry.verifiablePresentation?.id,
+            )
+        : []
+    const received = candidates.filter(([, entry]) => !entry.integrityData)
+    const remaining =
+      received.find(([, entry]) => entry.attached !== false) ??
+      received[0] ??
+      candidates.find(([, entry]) => entry.attached !== false)
+    if (remaining) {
+      const [remainingSchemaId, entry] = remaining
+      if (entry.attached === false) {
+        const stored = didRecord.metadata.get('_vt/vtc') ?? {}
+        const { attached: _attached, ...attachedEntry } = stored[remainingSchemaId]
+        stored[remainingSchemaId] = attachedEntry
+        didRecord.metadata.set('_vt/vtc', stored)
+      }
+      didRecord.didDocument.service.push(
+        new DidDocumentService({
+          id: record.didDocumentServiceId,
+          serviceEndpoint: entry.verifiablePresentation!.id!,
+          type: 'LinkedVerifiablePresentation',
+        }),
+      )
+    }
   }
   return await deleteMetadataEntry(agent, schemaId, didRecord, key)
+}
+
+function unlinkedTrustCredentials(didRecord: DidRecord | undefined) {
+  const services = didRecord?.didDocument?.service ?? []
+  return didRecord?.didDocument
+    ? storedTrustCredentials(didRecord)
+        .reverse()
+        .flatMap(([, entry]) => {
+          const serviceId = entry.didDocumentServiceId
+          const serviceEndpoint = entry.verifiablePresentation?.id
+          const credentialId = entry.credential?.id
+          if (entry.integrityData || entry.attached === false) return []
+          if (!serviceId || !serviceEndpoint || !credentialId) return []
+          return services.some(s => s.id === serviceId) ? [] : [{ serviceId, serviceEndpoint, credentialId }]
+        })
+    : []
+}
+
+/**
+ * The function reads the DID record again after the `isActive` calls. A different handler can
+ * change the record during those calls.
+ */
+export async function relinkTrustCredentials(
+  agent: VsAgent,
+  isActive: (credentialId: string) => Promise<boolean>,
+): Promise<string[]> {
+  const active = new Set<string>()
+  for (const { credentialId } of unlinkedTrustCredentials(await getDidRecord(agent))) {
+    if (await isActive(credentialId)) active.add(credentialId)
+  }
+  if (active.size === 0) return []
+
+  const didRecord = await getDidRecord(agent)
+  const didDocument = didRecord?.didDocument
+  if (!didDocument) return []
+
+  const relinked: string[] = []
+  for (const { serviceId, serviceEndpoint, credentialId } of unlinkedTrustCredentials(didRecord)) {
+    if (!active.has(credentialId) || relinked.includes(serviceId)) continue
+    didDocument.service = [
+      ...(didDocument.service ?? []),
+      new DidDocumentService({ id: serviceId, serviceEndpoint, type: 'LinkedVerifiablePresentation' }),
+    ]
+    relinked.push(serviceId)
+  }
+  if (relinked.length > 0) await updateDidRecord(agent, didRecord)
+  return relinked
 }
 
 /**
