@@ -100,7 +100,10 @@ describe('resolveCors', () => {
     })
   })
 
-  it.each([true, false])('gives USE_CORS=%s to both apps for an empty allowlist', useCors => {
-    expect(resolveCors([], useCors)).toEqual({ admin: useCors, public: useCors })
+  it.each([
+    true,
+    false,
+  ])('enables no CORS on the admin app for an empty allowlist with USE_CORS=%s', useCors => {
+    expect(resolveCors([], useCors)).toEqual({ admin: false, public: useCors })
   })
 })
