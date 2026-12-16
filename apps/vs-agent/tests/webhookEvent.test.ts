@@ -233,7 +233,7 @@ describe('Events API delivery', () => {
     emit(DidCommBasicMessageEventTypes.DidCommBasicMessageStateChanged, {
       basicMessageRecord: { ...record, role: DidCommBasicMessageRole.Sender },
     })
-    emit(DidCommBasicMessageEventTypes.DidCommBasicMessageV2StateChanged, {
+    emit(DidCommBasicMessageEventTypes.DidCommBasicMessageStateChanged, {
       basicMessageRecord: { ...record, role: DidCommBasicMessageRole.Receiver },
     })
 

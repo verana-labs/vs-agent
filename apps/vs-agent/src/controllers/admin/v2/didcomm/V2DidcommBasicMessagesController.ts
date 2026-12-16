@@ -37,11 +37,11 @@ export class V2DidcommBasicMessagesController {
   public async sendBasicMessage(@Body() body: SendBasicMessageBodyDto): Promise<SentMessageDto> {
     const agent = await this.vsAgentService.getAgent()
 
-    const record = await agent.didcomm.basicMessages.sendMessage(
-      body.connectionId,
-      body.content,
-      body.parentThreadId,
-    )
+    const record = await agent.didcomm.basicMessages.sendMessage({
+      connectionId: body.connectionId,
+      content: body.content,
+      parentThreadId: body.parentThreadId,
+    })
 
     return { id: record.threadId! }
   }

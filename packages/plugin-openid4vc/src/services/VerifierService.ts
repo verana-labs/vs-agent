@@ -174,6 +174,13 @@ export class VerifierService implements OnModuleInit {
       },
     )
 
+    // Credo returns an object, not a URI, only for a Digital Credentials API or Interactive
+    // Authorization Endpoint request, and the agent asks for neither: both response modes above
+    // are direct_post
+    if (typeof authorizationRequest !== 'string') {
+      throw new Error('OpenID4VP authorization request is not a URI')
+    }
+
     verificationSession.setTag(JSON_SCHEMA_CREDENTIAL_ID_TAG, jsonSchemaCredentialId)
     verificationSession.setTag(CREDENTIAL_SCHEMA_ID_TAG, String(configuration.credentialSchemaId))
     verificationSession.setTag(REQUESTED_CLAIMS_TAG, claims)

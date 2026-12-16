@@ -1237,7 +1237,7 @@ describe('v2 didcomm accept routes, over two agents', () => {
         ourDid: faberDid(),
       })
       aliceV2Parent = await aliceReceives(record.outOfBandInvitation)
-      await aliceAgent.didcomm.basicMessages.sendMessage(aliceV2Parent.id, 'hello')
+      await aliceAgent.didcomm.basicMessages.sendMessage({ connectionId: aliceV2Parent.id, content: 'hello' })
       v2Parent = await untilFaberConnection({ outOfBandId: record.id })
     }, 60_000)
 
@@ -1278,7 +1278,7 @@ describe('v2 didcomm accept routes, over two agents', () => {
     ) => {
       const { connectionRecord } = await agent.didcomm.oob.receiveInvitationFromUrl(url, { label: name })
       if (!connectionRecord) throw new Error(`${name} opened no connection`)
-      await agent.didcomm.basicMessages.sendMessage(connectionRecord.id, greeting)
+      await agent.didcomm.basicMessages.sendMessage({ connectionId: connectionRecord.id, content: greeting })
       return connectionRecord
     }
 
@@ -1324,7 +1324,10 @@ describe('v2 didcomm accept routes, over two agents', () => {
         { label: 'Alice' },
       )
       if (!connectionRecord) throw new Error('Alice did not open a connection from the invitation')
-      await aliceAgent.didcomm.basicMessages.sendMessage(connectionRecord.id, 'hello over the sub-connection')
+      await aliceAgent.didcomm.basicMessages.sendMessage({
+        connectionId: connectionRecord.id,
+        content: 'hello over the sub-connection',
+      })
 
       const child = await untilFaberConnection({ invitationId: response.body.id })
       expect(child.id).not.toBe(parent.id)
@@ -1490,7 +1493,10 @@ describe('v2 didcomm accept routes, over two agents', () => {
         { label: 'Alice' },
       )
       if (!connectionRecord) throw new Error('Alice did not open a connection to the referred agent')
-      await aliceAgent.didcomm.basicMessages.sendMessage(connectionRecord.id, 'hello from the referral')
+      await aliceAgent.didcomm.basicMessages.sendMessage({
+        connectionId: connectionRecord.id,
+        content: 'hello from the referral',
+      })
 
       const aliceDid = connectionRecord.did
       if (!aliceDid) throw new Error('Alice opened the connection without a DID of her own')
