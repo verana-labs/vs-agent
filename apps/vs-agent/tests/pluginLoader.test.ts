@@ -48,7 +48,7 @@ beforeAll(() => {
 
   installPackage(
     '@acme/vs-agent-plugin-greeting',
-    `exports.createVsAgentPlugin = env => ({ name: 'greeting', controllers: [], greeting: env.GREETING })`,
+    `exports.createVsAgentPlugin = ({ env }) => ({ name: 'greeting', controllers: [], greeting: env.GREETING })`,
   )
   installPackage('vs-agent-plugin-esm', `export const createVsAgentPlugin = async () => ({ name: 'esm' })`, {
     type: 'module',
@@ -73,12 +73,16 @@ beforeAll(() => {
   installPackage('plugin-for-an-earlier-sdk', `exports.createVsAgentPlugin = () => ({ name: 'earlier' })`, {
     peerDependencies: { '@verana-labs/vs-agent-sdk': '^1.4.0' },
   })
+  installPackage(
+    'plugin-that-reports-its-arguments',
+    `exports.createVsAgentPlugin = (...given) => ({ name: 'reports', given })`,
+  )
   installPackage('plugin-that-throws', `throw new Error('native binding missing')`)
   installPackage('plugin-without-factory', `exports.somethingElse = () => ({ name: 'other' })`)
   installPackage('plugin-without-name', `exports.createVsAgentPlugin = () => ({ controllers: [] })`)
   installPackage(
     'plugin-that-refuses-its-configuration',
-    `exports.createVsAgentPlugin = env => { throw new Error('GREETING is required') }`,
+    `exports.createVsAgentPlugin = ({ env }) => { throw new Error('GREETING is required') }`,
   )
 })
 
@@ -88,7 +92,7 @@ const load = (names: string[], env: NodeJS.ProcessEnv = {}) =>
   loadPluginPackages(names, { pluginDirectory, agentDirectory, env })
 
 describe('external plugin packages', () => {
-  it('loads each package of the plugin directory through createVsAgentPlugin(env), in order', async () => {
+  it('loads each package of the plugin directory through createVsAgentPlugin({ env }), in order', async () => {
     const { loaded, errors, warnings } = await load(
       ['vs-agent-plugin-esm', '@acme/vs-agent-plugin-greeting'],
       { GREETING: 'hello' },
@@ -103,6 +107,13 @@ describe('external plugin packages', () => {
         plugin: { name: 'greeting', controllers: [], greeting: 'hello' },
       },
     ])
+  })
+
+  it('hands the factory one object, the context, which holds the environment', async () => {
+    const env = { GREETING: 'hello' }
+    const { loaded } = await load(['plugin-that-reports-its-arguments'], env)
+
+    expect(plugins(loaded)).toEqual([{ name: 'reports', given: [{ env }] }])
   })
 
   it('loads nothing when no package is configured', async () => {
@@ -140,8 +151,8 @@ describe('external plugin packages', () => {
     const { errors } = await load(['plugin-without-factory', 'plugin-without-name'])
 
     expect(errors).toEqual([
-      'VS_AGENT_PLUGIN_PACKAGES names plugin-without-factory, which cannot be loaded: it does not export createVsAgentPlugin(env)',
-      'VS_AGENT_PLUGIN_PACKAGES names plugin-without-name, which cannot be loaded: createVsAgentPlugin(env) did not return a plugin with a name',
+      'VS_AGENT_PLUGIN_PACKAGES names plugin-without-factory, which cannot be loaded: it does not export createVsAgentPlugin',
+      'VS_AGENT_PLUGIN_PACKAGES names plugin-without-name, which cannot be loaded: createVsAgentPlugin did not return a plugin with a name',
     ])
   })
 

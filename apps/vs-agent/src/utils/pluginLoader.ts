@@ -1,13 +1,10 @@
 import type { BaseLogger } from '@credo-ts/core'
-import type { BaseAgentModules, VsAgentNestPlugin } from '@verana-labs/vs-agent-sdk'
+import type { BaseAgentModules, VsAgentNestPlugin, VsAgentPluginFactory } from '@verana-labs/vs-agent-sdk'
 
 import * as fs from 'fs'
 import { createRequire } from 'module'
 import * as path from 'path'
 import { satisfies, validRange } from 'semver'
-
-/** What an external plugin package exports as `createVsAgentPlugin`. */
-export type VsAgentPluginFactory = (env: NodeJS.ProcessEnv) => VsAgentNestPlugin | Promise<VsAgentNestPlugin>
 
 const SDK_PACKAGE = '@verana-labs/vs-agent-sdk'
 
@@ -42,7 +39,7 @@ export const BASE_CREDO_MODULES: readonly string[] = Object.keys(baseCredoModule
 export interface LoadPluginPackagesOptions {
   /** The directory the packages are installed in: the one that holds their `node_modules`. */
   pluginDirectory: string
-  /** Handed to each factory. Default: the environment of the process. */
+  /** Handed to each factory as the `env` of its context. Default: the environment of the process. */
   env?: NodeJS.ProcessEnv
   /**
    * A directory of the agent's own code. What Node resolves from there are the agent's copies of
@@ -74,7 +71,7 @@ export function pluginDirectoryOf(appDirectory: string, configured?: string): st
 
 /**
  * Loads the external plugin packages named in `VS_AGENT_PLUGIN_PACKAGES`. A package exports
- * `createVsAgentPlugin(env)`, which returns a `VsAgentNestPlugin`: from there on it takes part in
+ * `createVsAgentPlugin({ env })`, which returns a `VsAgentNestPlugin`: from there on it takes part in
  * the agent like a built-in plugin.
  *
  * A package that does not load is an error of configuration, reported and never skipped, so that
@@ -151,11 +148,11 @@ async function loadPluginPackage(
   }
 
   const factory = exported?.createVsAgentPlugin
-  if (typeof factory !== 'function') throw new Error('it does not export createVsAgentPlugin(env)')
+  if (typeof factory !== 'function') throw new Error('it does not export createVsAgentPlugin')
 
-  const plugin = await (factory as VsAgentPluginFactory)(env)
+  const plugin = await (factory as VsAgentPluginFactory)({ env })
   if (typeof plugin?.name !== 'string' || !plugin.name)
-    throw new Error('createVsAgentPlugin(env) did not return a plugin with a name')
+    throw new Error('createVsAgentPlugin did not return a plugin with a name')
   return plugin
 }
 

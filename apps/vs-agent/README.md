@@ -310,12 +310,12 @@ A plugin does not have to live in this repository. A deployment can add its own 
 
 #### Writing a plugin package
 
-The package exports a function named `createVsAgentPlugin`. The agent calls it once at startup with the environment of the process, so that the plugin reads its own variables, and expects a `VsAgentNestPlugin` (from `@verana-labs/vs-agent-sdk`), returned directly or through a promise:
+The package exports a function named `createVsAgentPlugin`. The agent calls it once at startup with one object, the context, and expects a `VsAgentNestPlugin`, returned directly or through a promise. The context holds `env`, the environment of the process, so that the plugin reads its own variables. Later versions of the agent may add fields to the context and will not remove or rename one, so take from it the fields you need. Both types come from `@verana-labs/vs-agent-sdk`:
 
 ```ts
-import type { VsAgentNestPlugin } from '@verana-labs/vs-agent-sdk'
+import type { VsAgentNestPlugin, VsAgentPluginContext } from '@verana-labs/vs-agent-sdk'
 
-export function createVsAgentPlugin(env: NodeJS.ProcessEnv): VsAgentNestPlugin {
+export function createVsAgentPlugin({ env }: VsAgentPluginContext): VsAgentNestPlugin {
   return {
     name: 'example',
     credoPlugin: { modules: { example: new ExampleModule({ mode: env.EXAMPLE_MODE }) } },
