@@ -71,6 +71,8 @@ import {
   SUPERSEDED_VAR_WARNINGS,
   validateRuntimeConfig,
   ENABLED_PLUGINS,
+  PLUGIN_DIRECTORY,
+  PLUGIN_PACKAGES,
   EVENTS_WEBHOOK_API_KEY,
   EVENTS_WEBHOOK_URL,
   POSTGRES_HOST,
@@ -100,7 +102,11 @@ import { PublicModule } from './public.module'
 import { parseTrustedNetworks, restrictDocsToTrustedPeers } from './security'
 import {
   commonAppConfig,
+  BASE_CREDO_MODULES,
+  loadPluginPackages,
   mountPublicPluginMiddleware,
+  pluginCollisions,
+  pluginDirectoryOf,
   registerNestPluginEvents,
   registerNestPluginIndexerHandlers,
   readDiscoveryOptions,
@@ -115,8 +121,11 @@ import {
   buildUiConfig,
   serveUiIndex,
 } from './utils'
+import { CORE_DIDCOMM_SEGMENTS } from './utils/didcommModules'
 
 const SELECTABLE_PLUGINS = ['chat', 'mrtd']
+// The plugins of this repository, loaded or not: an external plugin takes none of their names
+const BUILT_IN_PLUGIN_NAMES = [...SELECTABLE_PLUGINS, 'openid4vc', VtFlowNestPlugin.name]
 
 const ADMIN_TAGS = Object.fromEntries(
   Object.entries(ADMIN_V2_TAGS).filter(
@@ -328,6 +337,14 @@ const run = async () => {
     configErrors.push(...openId4Vc.errors)
   }
 
+  // The compiled main sits in `build/src` of the app, and the plugin directory next to `build`
+  const externalPlugins = await loadPluginPackages(PLUGIN_PACKAGES, {
+    pluginDirectory: pluginDirectoryOf(path.join(__dirname, '../..'), PLUGIN_DIRECTORY),
+    logger: serverLogger,
+  })
+  configErrors.push(...externalPlugins.errors)
+  for (const warning of externalPlugins.warnings) serverLogger.warn(warning)
+
   if (configErrors.length > 0 || !didLocation) {
     serverLogger.error(`Invalid configuration:\n- ${configErrors.join('\n- ')}`)
     process.exit(1)
@@ -369,8 +386,7 @@ const run = async () => {
       'MRTD_MASTER_LIST_CSCA_LOCATION is set but the MRTD plugin could not be loaded, eMRTD verification is disabled. Use the vs-agent-mrtd Docker image to enable it.',
     )
 
-  // Build the list of active NestJS plugins
-  const nestPlugins: VsAgentNestPlugin[] = [
+  const builtInPlugins: VsAgentNestPlugin[] = [
     ...(chatModule ? [chatModule.ChatPlugin({ defaultProfile: ecsServiceProfile })] : []),
     ...(mrtdModule
       ? [mrtdModule.MrtdPlugin({ masterListCscaLocation: MRTD_MASTER_LIST_CSCA_LOCATION })]
@@ -378,6 +394,29 @@ const run = async () => {
     ...(openId4VcOptions ? [OpenId4VcPlugin(openId4VcOptions)] : []),
     VtFlowNestPlugin,
   ]
+
+  // An external plugin takes no name, Credo module or DIDComm module that the agent or a built-in
+  // plugin has: the Credo modules are merged by key, so it would replace one of them silently.
+  const collisions = pluginCollisions(externalPlugins.loaded, {
+    pluginNames: BUILT_IN_PLUGIN_NAMES,
+    builtInPlugins,
+    credoModules: BASE_CREDO_MODULES,
+    didcommModules: CORE_DIDCOMM_SEGMENTS,
+  })
+  if (collisions.length > 0) {
+    serverLogger.error(`Invalid configuration:\n- ${collisions.join('\n- ')}`)
+    process.exit(1)
+  }
+
+  // Build the list of active NestJS plugins
+  const nestPlugins: VsAgentNestPlugin[] = [
+    ...builtInPlugins,
+    ...externalPlugins.loaded.map(({ plugin }) => plugin),
+  ]
+  if (externalPlugins.loaded.length > 0)
+    serverLogger.info(
+      `External plugins loaded: ${externalPlugins.loaded.map(({ packageName, plugin }) => `${plugin.name} (${packageName})`).join(', ')}`,
+    )
 
   const indexerService = new VeranaIndexerService({
     baseUrl: VERANA_INDEXER_BASE_URL,
