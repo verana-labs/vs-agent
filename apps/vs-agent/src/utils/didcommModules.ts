@@ -9,3 +9,11 @@ export const DIDCOMM_MODULES: readonly DidcommModule[] = [
   { module: 'presentations', prefixes: ['https://didcomm.org/present-proof/'] },
   { module: 'credential-exchanges', prefixes: ['https://didcomm.org/issue-credential/'] },
 ]
+
+// Every path segment the agent itself serves under `/v2/didcomm`: its modules, and the two
+// collections that belong to no protocol. An external plugin names its module otherwise.
+export const CORE_DIDCOMM_SEGMENTS: readonly string[] = [
+  ...DIDCOMM_MODULES.map(({ module }) => module),
+  'protocols',
+  'invitations',
+]

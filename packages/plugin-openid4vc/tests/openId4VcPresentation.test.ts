@@ -120,7 +120,10 @@ describe('in-process OpenID4VP presentation', () => {
 })
 
 describe('in-process OpenID4VP request signed with the verifier DID', () => {
-  async function resolveDidSignedRequest(verificationMethodId?: string) {
+  async function resolveDidSignedRequest(
+    verificationMethodId?: string,
+    options: { verifierDidRecordWithoutPublishedKey?: boolean } = {},
+  ) {
     const input = await createTestAgentsInput()
     if (verificationMethodId) {
       input.didDocuments.set(
@@ -133,7 +136,7 @@ describe('in-process OpenID4VP request signed with the verifier DID', () => {
         ),
       )
     }
-    const agents = await startTestAgents(input)
+    const agents = await startTestAgents({ ...input, ...options })
     try {
       const request = await agents.verifier.service.createRequest({
         jsonSchemaCredentialId: testCredentialConfiguration.id,
@@ -166,10 +169,15 @@ describe('in-process OpenID4VP request signed with the verifier DID', () => {
     })
   }, 60_000)
 
-  it('refuses to start when the DID record of the agent lacks the method its published document binds', async () => {
-    await expect(
-      startTestAgents({ ...(await createTestAgentsInput()), verifierDidRecordWithoutPublishedKey: true }),
-    ).rejects.toThrow(`the DID record of the agent does not carry ${TEST_VERIFIER_DID}#key-1`)
+  // Credo takes the document of a created DID from the resolver of its method, unless that resolver
+  // serves the stored record, and the KMS key from the record: the mapping is all that signing needs
+  it('signs when only the published document carries the method and the DID record of the agent maps its key', async () => {
+    const resolved = await resolveDidSignedRequest(undefined, { verifierDidRecordWithoutPublishedKey: true })
+
+    expect(resolved.signedAuthorizationRequest?.signer).toMatchObject({
+      method: 'did',
+      didUrl: `${TEST_VERIFIER_DID}#key-1`,
+    })
   }, 60_000)
 
   it('refuses to start when the published document binds the key under a method outside the agent DID', async () => {
