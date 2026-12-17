@@ -550,6 +550,13 @@ describe('v4 full lifecycle on a live chain and indexer', () => {
       // The child pays for its own StartParticipantOP, so its operator needs the authorization.
       const opC = await chainA.createFundedOperator()
       await chainA.grantOperatorAuthorization(corpPolicyAddress, opC.address, [PP_START_OP])
+      await until(async () =>
+        (await indexer.listOperatorAuthorizations(opC.address)).some(auth =>
+          auth.msgTypes.includes(PP_START_OP),
+        )
+          ? true
+          : undefined,
+      )
       const childChain = new VeranaChainService({
         rpcUrl: stack.rpcUrl,
         mnemonic: opC.mnemonic,
