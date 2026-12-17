@@ -105,8 +105,8 @@ function indexerWith(participant: Record<string, unknown>) {
   })
 }
 
-function validatorFlow(state: VtFlowState, participantSessionId = 'sess-1', createdAt = 2_000) {
-  return { participantSessionId, state, createdAt: new Date(createdAt) }
+function validatorFlow(state: VtFlowState, participantSessionId = 'sess-1') {
+  return { participantSessionId, state }
 }
 
 describe('allowEcsIssuanceExemption: onboarding request', () => {
@@ -199,8 +199,10 @@ describe('allowEcsIssuanceExemption: onboarding request', () => {
 describe('allowEcsIssuanceExemption: validated applicant that reconnects', () => {
   const reattach = onboarding('42', 'sess-1')
 
-  function hookFor(participant: Record<string, unknown>, flows: unknown[]) {
-    const findFlows = vi.fn().mockResolvedValue(flows)
+  function hookFor(participant: Record<string, unknown>, flows: ReturnType<typeof validatorFlow>[]) {
+    const findFlows = vi.fn(async (query: { participantSessionId?: string }) =>
+      flows.filter(flow => flow.participantSessionId === query.participantSessionId),
+    )
     return { hook: makeHook(indexerWith(participant), undefined, undefined, findFlows), findFlows }
   }
 
@@ -215,8 +217,9 @@ describe('allowEcsIssuanceExemption: validated applicant that reconnects', () =>
     await expect(hook(reattach)).resolves.toBe(true)
     expect(findFlows).toHaveBeenCalledWith({
       role: VtFlowRole.Validator,
-      applicantParticipantId: '42',
       flowVariant: VtFlowVariant.OnboardingProcess,
+      applicantParticipantId: '42',
+      participantSessionId: 'sess-1',
     })
   })
 
@@ -245,15 +248,6 @@ describe('allowEcsIssuanceExemption: validated applicant that reconnects', () =>
       onboarding('42'),
     ],
     [
-      'a matching flow that a newer flow replaced',
-      validatedParticipant,
-      [
-        validatorFlow(VtFlowState.Validated, 'sess-1', 1_000),
-        validatorFlow(VtFlowState.Validated, 'sess-2', 2_000),
-      ],
-      reattach,
-    ],
-    [
       'an entry whose effective_until has passed',
       { ...validatedParticipant, effective_until: '2021-01-01T00:00:00Z' },
       [validatorFlow(VtFlowState.Validated)],
@@ -269,6 +263,16 @@ describe('allowEcsIssuanceExemption: validated applicant that reconnects', () =>
     const { hook } = hookFor(participant, flows)
 
     await expect(hook(context)).resolves.toBe(false)
+  })
+
+  // a refused request is stored in ERROR under the participant_id that it named, which is public on chain
+  it('grants the exemption when another peer left a refused flow on the same entry', async () => {
+    const { hook } = hookFor(validatedParticipant, [
+      validatorFlow(VtFlowState.Error, 'sess-attacker'),
+      validatorFlow(VtFlowState.Validated),
+    ])
+
+    await expect(hook(reattach)).resolves.toBe(true)
   })
 
   it('denies and logs when the flow lookup fails', async () => {

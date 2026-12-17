@@ -69,15 +69,14 @@ async function schemaOfOnboarding(
     if (participant.op_state !== VALIDATED_OP_STATE || participant.role !== ParticipantRole.Holder)
       return undefined
     if (!participantSessionId || !isActiveParticipant(participant)) return undefined
-    const [flow] = (
-      await findFlows({
-        role: VtFlowRole.Validator,
-        applicantParticipantId: String(id),
-        flowVariant: VtFlowVariant.OnboardingProcess,
-      })
-    ).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    if (flow?.participantSessionId !== participantSessionId) return undefined
-    if (isVtFlowTerminalState(flow.state) || isVtFlowRenewable(flow)) return undefined
+    // Any peer can leave a refused flow on this entry, so only the flow of the named session counts.
+    const [flow] = await findFlows({
+      role: VtFlowRole.Validator,
+      flowVariant: VtFlowVariant.OnboardingProcess,
+      applicantParticipantId: String(id),
+      participantSessionId,
+    })
+    if (!flow || isVtFlowTerminalState(flow.state) || isVtFlowRenewable(flow)) return undefined
   }
   if (participant.validator_participant_id == null) return undefined
 
