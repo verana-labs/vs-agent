@@ -157,7 +157,7 @@ async function assertIssuerKeyBound(
     }
   } else {
     try {
-      issuerKey = getPublicJwkFromVerificationMethod(didDocument.dereferenceVerificationMethod(issuer.didUrl))
+      issuerKey = getPublicJwkFromVerificationMethod(didDocument.getVerificationMethod(issuer.didUrl))
     } catch {
       return fail('UNTRUSTED', `the issuer DID Document names no key at "${issuer.didUrl}"`)
     }

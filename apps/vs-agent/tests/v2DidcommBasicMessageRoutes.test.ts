@@ -71,7 +71,11 @@ describe('v2 didcomm basic message routes', () => {
 
     expect(response.status).toBe(201)
     expect(response.body).toEqual({ id: 'thread-m-9' })
-    expect(basicMessages.sendMessage).toHaveBeenCalledWith('conn-1', 'hello', undefined)
+    expect(basicMessages.sendMessage).toHaveBeenCalledWith({
+      connectionId: 'conn-1',
+      content: 'hello',
+      parentThreadId: undefined,
+    })
   })
 
   it('sends a reply with the message that it answers as its parent thread', async () => {
@@ -85,7 +89,11 @@ describe('v2 didcomm basic message routes', () => {
 
     expect(response.status).toBe(201)
     expect(response.body).toEqual({ id: 'thread-m-9' })
-    expect(basicMessages.sendMessage).toHaveBeenCalledWith('conn-1', 'yes', 'thread-m-1')
+    expect(basicMessages.sendMessage).toHaveBeenCalledWith({
+      connectionId: 'conn-1',
+      content: 'yes',
+      parentThreadId: 'thread-m-1',
+    })
   })
 
   it('rejects an empty parent thread, or one that is not a string', async () => {

@@ -392,6 +392,22 @@ describe('CertificateService', () => {
     ).rejects.toThrow('does not resolve to the configured signing key')
   })
 
+  it('refuses a configured key whose method Credo does not find for the DID of the agent', async () => {
+    const agent = createAgent()
+    agent.did = 'did:web:issuer.example'
+    const handle = await loadSigningCertificate(
+      agent,
+      configuredSigning(fixtures.leaf, fixtures.intermediate),
+    )
+    agent.dids.resolveVerificationMethodFromCreatedDidRecord.mockRejectedValue(
+      new Error("Unable to locate verification method with id 'did:web:issuer.example#operator-key'"),
+    )
+
+    await expect(
+      mapConfiguredSigningKey(agent, handle, 'did:web:issuer.example#operator-key'),
+    ).rejects.toThrow('the DID record of the agent does not carry did:web:issuer.example#operator-key')
+  })
+
   it('leaves a development key to its own DID publication', async () => {
     const agent = createAgent({ developmentCertificate: fixtures.attacker })
     agent.did = 'did:web:attacker.example'
