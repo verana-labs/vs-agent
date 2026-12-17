@@ -80,6 +80,7 @@ export function setupOpenId4Vc(
       statefulCredentialOfferExpirationInSeconds:
         options.credentialOfferExpirationSeconds ?? CREDENTIAL_OFFER_EXPIRATION_SECONDS_DEFAULT,
       credentialRequestToCredentialMapper: input => getIssuerService().mapCredentialRequest(input),
+      enableNotificationEndpoint: false,
     },
     verifier: {
       baseUrl: `${options.publicApiBaseUrl}/oid4vp`,
