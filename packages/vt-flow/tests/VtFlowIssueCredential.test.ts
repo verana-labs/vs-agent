@@ -1,4 +1,4 @@
-import { EventEmitter } from '@credo-ts/core'
+import { EventEmitter, Kms, TypedArrayEncoder } from '@credo-ts/core'
 import {
   DidCommAutoAcceptCredential,
   DidCommCredentialEventTypes,
@@ -23,11 +23,31 @@ import { VtFlowRole, VtFlowState, VtFlowTxReason, VtFlowTxStatus, VtFlowVariant 
 
 const SIGNED_CREDENTIAL = { id: 'urn:uuid:vtc-1', proof: { proofValue: 'zSIG' } }
 
+/** A syntactically valid ML-DSA Multikey: the multicodec prefix carries the parameter set. */
+const mldsaMultibase = (alg: 'ML-DSA-44' | 'ML-DSA-65') =>
+  Kms.PublicJwk.fromPublicJwk({
+    kty: 'AKP',
+    alg,
+    pub: TypedArrayEncoder.toBase64Url(new Uint8Array(alg === 'ML-DSA-44' ? 1312 : 1952).fill(7)),
+  }).fingerprint
+
+const ISSUER_ASSERTION_METHODS = [
+  { id: 'did:example:issuer#not-mldsa-key', type: 'Multikey', publicKeyMultibase: 'uAQID' },
+  { id: 'did:example:issuer#mldsa44-key', type: 'Multikey', publicKeyMultibase: mldsaMultibase('ML-DSA-44') },
+  { id: 'did:example:issuer#mldsa65-key', type: 'Multikey', publicKeyMultibase: mldsaMultibase('ML-DSA-65') },
+  { id: 'did:example:issuer#signing-key', type: 'Ed25519VerificationKey2020' },
+]
+
 const buildApi = (
   options: VtFlowModuleConfigOptions,
   exchangeState = DidCommCredentialState.RequestReceived,
   flow: Record<string, unknown> = {},
   issuer: string | { id: string } = 'did:example:issuer',
+  assertionMethods: Array<{
+    id: string
+    type: string
+    publicKeyMultibase?: string
+  }> = ISSUER_ASSERTION_METHODS,
 ) => {
   const sendMessage = vi.fn(async () => undefined)
   const setCredentialDigest = vi.fn(async () => undefined)
@@ -63,10 +83,7 @@ const buildApi = (
       dependencyManager: {
         resolve: () => ({
           resolveDidDocument: async () => ({
-            findVerificationMethodsByPurpose: () => [
-              { id: 'did:example:issuer#mldsa-key', type: 'Multikey', publicKeyMultibase: 'uAQID' },
-              { id: 'did:example:issuer#signing-key', type: 'Ed25519VerificationKey2020' },
-            ],
+            findVerificationMethodsByPurpose: () => assertionMethods,
           }),
         }),
       },
@@ -138,22 +155,46 @@ describe('issueCredentialForSession', () => {
     )
   })
 
-  it('selects the assertion method matching the configured cryptosuite', async () => {
-    const { api, protocol } = buildApi({ dataIntegrityCryptosuite: 'mldsa44-jcs-2024' })
+  describe.each([
+    {
+      cryptosuite: 'mldsa44-jcs-2024',
+      keyId: 'did:example:issuer#mldsa44-key',
+    },
+    {
+      cryptosuite: 'mldsa65-jcs-2024',
+      keyId: 'did:example:issuer#mldsa65-key',
+    },
+  ])('with $cryptosuite', ({ cryptosuite, keyId }) => {
+    it('selects the assertion method of the matching ML-DSA parameter set', async () => {
+      const { api, protocol } = buildApi({ dataIntegrityCryptosuite: cryptosuite })
 
-    await issue(api).catch(() => undefined)
+      await issue(api).catch(() => undefined)
 
-    expect(protocol.acceptRequest).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        credentialFormats: {
-          dataIntegrity: {
-            issuerVerificationMethod: 'did:example:issuer#mldsa-key',
-            cryptosuite: 'mldsa44-jcs-2024',
+      expect(protocol.acceptRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          credentialFormats: {
+            dataIntegrity: {
+              issuerVerificationMethod: keyId,
+              cryptosuite,
+            },
           },
-        },
-      }),
-    )
+        }),
+      )
+    })
+
+    it('refuses to issue when the issuer only asserts a key of the other parameter set', async () => {
+      const { api, protocol } = buildApi(
+        { dataIntegrityCryptosuite: cryptosuite },
+        undefined,
+        {},
+        undefined,
+        ISSUER_ASSERTION_METHODS.filter(method => method.id !== keyId),
+      )
+
+      await expect(issue(api)).rejects.toThrow(`no verification method for cryptosuite '${cryptosuite}'`)
+      expect(protocol.acceptRequest).not.toHaveBeenCalled()
+    })
   })
 
   it('hands the hook the signed credential and persists the digest before any delivery', async () => {

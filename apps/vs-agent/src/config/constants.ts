@@ -1,6 +1,7 @@
 import { AskarPostgresStorageConfig } from '@credo-ts/askar'
 import { DidCommProofState } from '@credo-ts/didcomm'
 import { KdfMethod } from '@openwallet-foundation/askar-nodejs'
+import { MLDSA_CRYPTOSUITE_ALGORITHMS, MldsaCryptosuite } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import dotenv from 'dotenv'
 
 import packageJson from '../../package.json'
@@ -48,7 +49,10 @@ export const ADMIN_API_CORS_ORIGINS = (process.env.ADMIN_API_CORS_ORIGINS ?? '')
 export const EVENTS_WEBHOOK_URL = process.env.EVENTS_WEBHOOK_URL?.trim() || undefined
 export const EVENTS_WEBHOOK_API_KEY = process.env.EVENTS_WEBHOOK_API_KEY?.trim() || undefined
 
-const DATA_INTEGRITY_CRYPTOSUITES = ['eddsa-jcs-2022', 'mldsa44-jcs-2024'] as const
+const DATA_INTEGRITY_CRYPTOSUITES = [
+  'eddsa-jcs-2022',
+  ...(Object.keys(MLDSA_CRYPTOSUITE_ALGORITHMS) as MldsaCryptosuite[]),
+] as const
 const configuredDataIntegrityCryptosuite = process.env.DATA_INTEGRITY_CRYPTOSUITE?.trim() || 'eddsa-jcs-2022'
 if (!(DATA_INTEGRITY_CRYPTOSUITES as readonly string[]).includes(configuredDataIntegrityCryptosuite)) {
   throw new Error(

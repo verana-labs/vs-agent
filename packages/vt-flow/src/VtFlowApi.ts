@@ -36,6 +36,7 @@ import { VtFlowModuleConfig } from './VtFlowModuleConfig'
 import { VtFlowError, VtFlowErrorCode } from './errors'
 import { VtFlowService } from './services'
 import { VtFlowRole, VtFlowState, VtFlowTxStatus, isVtFlowTxSent } from './types'
+import { getMldsaAlgorithm, getMultikeyMldsaAlgorithm } from './utils'
 
 const DATA_INTEGRITY_OFFER_FORMAT = 'didcomm/w3c-di-vc-offer@v0.1'
 
@@ -493,14 +494,12 @@ export class VtFlowApi {
       .resolve(DidsApi)
       .resolveDidDocument(issuerId)
     const assertionMethods = issuerDidDocument.findVerificationMethodsByPurpose(['assertionMethod'])
-    const issuerVerificationMethod =
-      cryptosuite === 'mldsa44-jcs-2024'
-        ? assertionMethods.find(
-            method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
-          )
-        : assertionMethods.find(method =>
-            ['Ed25519VerificationKey2020', 'Ed25519VerificationKey2018'].includes(method.type),
-          )
+    const mldsaAlgorithm = getMldsaAlgorithm(cryptosuite)
+    const issuerVerificationMethod = mldsaAlgorithm
+      ? assertionMethods.find(method => getMultikeyMldsaAlgorithm(method) === mldsaAlgorithm)
+      : assertionMethods.find(method =>
+          ['Ed25519VerificationKey2020', 'Ed25519VerificationKey2018'].includes(method.type),
+        )
     if (!issuerVerificationMethod) {
       throw new CredoError(
         `Issuer DID '${issuerId}' has no verification method for cryptosuite '${cryptosuite}'`,

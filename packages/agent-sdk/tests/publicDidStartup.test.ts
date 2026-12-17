@@ -11,6 +11,7 @@ import {
   VerificationMethod,
 } from '@credo-ts/core'
 import { agentDependencies } from '@credo-ts/node'
+import { getMultikeyMldsaAlgorithm } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { DIDLog, resolveDIDFromLog, Verifier } from 'didwebvh-ts'
 import * as fs from 'fs'
@@ -20,7 +21,10 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { createVsAgent, VsAgent } from '../src/agent'
 import { VeranaIndexerService } from '../src/blockchain/VeranaIndexerService'
+import { findSigningVerificationMethodId } from '../src/did/reusedDidDocument'
 import { setupBaseDidComm } from '../src/plugins/setupBaseDidComm'
+import { signerW3c } from '../src/utils/setupSelfTr'
+import { createW3cV2Credential } from '../src/utils/vcdm2'
 
 const TEST_TIMEOUT_MS = 60_000
 
@@ -117,91 +121,202 @@ describe('public DID startup lifecycle', () => {
     TEST_TIMEOUT_MS,
   )
 
-  it(
-    'cold start creates an ML-DSA-44 verification method for the mldsa44 cryptosuite',
-    async () => {
-      const agent = makeAgent('did:webvh:mldsa44.example', walletConfig('webvh-mldsa44'), 'mldsa44-jcs-2024')
-      await agent.initialize()
-
-      const [record] = await agent.dids.getCreatedDids({ method: 'webvh' })
-      const didDocument = record.didDocument
-      const verificationMethod = didDocument?.verificationMethod?.find(
-        method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
-      )
-      expect(verificationMethod).toBeDefined()
-      if (!verificationMethod) throw new Error('ML-DSA-44 verification method was not created')
-      expect(didDocument?.assertionMethod).toContain(verificationMethod.id)
-      expect(didDocument?.authentication).toContain(verificationMethod.id)
-      expect(record.keys).toContainEqual({
-        kmsKeyId: expect.any(String),
-        didDocumentRelativeKeyId: verificationMethod.id.slice(record.did.length),
-      })
-
-      await agent.shutdown()
+  describe.each([
+    {
+      cryptosuite: 'mldsa44-jcs-2024',
+      alg: 'ML-DSA-44',
+      name: 'mldsa44',
+      otherCryptosuite: 'mldsa65-jcs-2024',
     },
-    TEST_TIMEOUT_MS,
-  )
-
-  it(
-    'warm start restores a missing ML-DSA-44 key for the mldsa44 cryptosuite',
-    async () => {
-      const wallet = walletConfig('webvh-mldsa44-restart')
-      const did = 'did:webvh:mldsa44-restart.example'
-      const first = makeAgent(did, wallet, 'mldsa44-jcs-2024')
-      await first.initialize()
-
-      const didRepository = first.dependencyManager.resolve(DidRepository)
-      const [created] = await first.dids.getCreatedDids({ method: 'webvh' })
-      const didDocument = created.didDocument
-      if (!didDocument) throw new Error('Created DID document was not found')
-      const originalMethod = didDocument.verificationMethod?.find(
-        method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
-      )
-      if (!originalMethod) throw new Error('ML-DSA-44 verification method was not found')
-      const relativeKeyId = originalMethod.id.slice(created.did.length)
-      didDocument.verificationMethod = (didDocument.verificationMethod ?? []).filter(
-        method => method.id !== originalMethod.id,
-      )
-      didDocument.authentication = (didDocument.authentication ?? []).filter(
-        method => (typeof method === 'string' ? method : method.id) !== originalMethod.id,
-      )
-      didDocument.assertionMethod = (didDocument.assertionMethod ?? []).filter(
-        method => (typeof method === 'string' ? method : method.id) !== originalMethod.id,
-      )
-      created.keys = created.keys?.filter(key => key.didDocumentRelativeKeyId !== relativeKeyId)
-      await didRepository.update(first.context, created)
-      const entriesBefore = (created.metadata.get('log') as DIDLog).length
-      await first.shutdown()
-
-      const second = makeAgent(did, wallet, 'mldsa44-jcs-2024')
-      await second.initialize()
-
-      const [repaired] = await second.dids.getCreatedDids({ method: 'webvh' })
-      const verificationMethod = repaired.didDocument?.verificationMethod?.find(
-        method => method.type === 'Multikey' && method.publicKeyMultibase?.startsWith('u'),
-      )
-      expect(verificationMethod).toBeDefined()
-      if (!verificationMethod) throw new Error('ML-DSA-44 verification method was not restored')
-      expect(verificationMethod.id).not.toBe(originalMethod.id)
-      expect(repaired.didDocument?.authentication).toContain(verificationMethod.id)
-      expect(repaired.didDocument?.assertionMethod).toContain(verificationMethod.id)
-      expect(repaired.keys).toContainEqual({
-        kmsKeyId: expect.any(String),
-        didDocumentRelativeKeyId: verificationMethod.id.slice(repaired.did.length),
-      })
-      expect(repaired.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
-      const resolved = await second.dids.resolveVerificationMethodFromCreatedDidRecord(verificationMethod.id)
-      expect(resolved.publicJwk.fingerprint).toBe(verificationMethod.publicKeyMultibase)
-      await second.shutdown()
-
-      const third = makeAgent(did, wallet, 'mldsa44-jcs-2024')
-      await third.initialize()
-      const [stable] = await third.dids.getCreatedDids({ method: 'webvh' })
-      expect(stable.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
-      await third.shutdown()
+    {
+      cryptosuite: 'mldsa65-jcs-2024',
+      alg: 'ML-DSA-65',
+      name: 'mldsa65',
+      otherCryptosuite: 'mldsa44-jcs-2024',
     },
-    TEST_TIMEOUT_MS,
-  )
+  ] as const)('with $cryptosuite', ({ cryptosuite, alg, name, otherCryptosuite }) => {
+    const findMldsaMethod = (methods: VerificationMethod[] | undefined) =>
+      methods?.find(method => getMultikeyMldsaAlgorithm(method) === alg)
+
+    it(
+      `cold start creates an ${alg} verification method`,
+      async () => {
+        const agent = makeAgent(`did:webvh:${name}.example`, walletConfig(`webvh-${name}`), cryptosuite)
+        await agent.initialize()
+
+        const [record] = await agent.dids.getCreatedDids({ method: 'webvh' })
+        const didDocument = record.didDocument
+        const verificationMethod = findMldsaMethod(didDocument?.verificationMethod)
+        expect(verificationMethod).toBeDefined()
+        if (!verificationMethod) throw new Error(`${alg} verification method was not created`)
+        expect(didDocument?.assertionMethod).toContain(verificationMethod.id)
+        expect(didDocument?.authentication).toContain(verificationMethod.id)
+        expect(record.keys).toContainEqual({
+          kmsKeyId: expect.any(String),
+          didDocumentRelativeKeyId: verificationMethod.id.slice(record.did.length),
+        })
+
+        await agent.shutdown()
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    it(
+      `warm start restores a missing ${alg} key`,
+      async () => {
+        const wallet = walletConfig(`webvh-${name}-restart`)
+        const did = `did:webvh:${name}-restart.example`
+        const first = makeAgent(did, wallet, cryptosuite)
+        await first.initialize()
+
+        const didRepository = first.dependencyManager.resolve(DidRepository)
+        const [created] = await first.dids.getCreatedDids({ method: 'webvh' })
+        const didDocument = created.didDocument
+        if (!didDocument) throw new Error('Created DID document was not found')
+        const originalMethod = findMldsaMethod(didDocument.verificationMethod)
+        if (!originalMethod) throw new Error(`${alg} verification method was not found`)
+        const relativeKeyId = originalMethod.id.slice(created.did.length)
+        didDocument.verificationMethod = (didDocument.verificationMethod ?? []).filter(
+          method => method.id !== originalMethod.id,
+        )
+        didDocument.authentication = (didDocument.authentication ?? []).filter(
+          method => (typeof method === 'string' ? method : method.id) !== originalMethod.id,
+        )
+        didDocument.assertionMethod = (didDocument.assertionMethod ?? []).filter(
+          method => (typeof method === 'string' ? method : method.id) !== originalMethod.id,
+        )
+        created.keys = created.keys?.filter(key => key.didDocumentRelativeKeyId !== relativeKeyId)
+        await didRepository.update(first.context, created)
+        const entriesBefore = (created.metadata.get('log') as DIDLog).length
+        await first.shutdown()
+
+        const second = makeAgent(did, wallet, cryptosuite)
+        await second.initialize()
+
+        const [repaired] = await second.dids.getCreatedDids({ method: 'webvh' })
+        const verificationMethod = findMldsaMethod(repaired.didDocument?.verificationMethod)
+        expect(verificationMethod).toBeDefined()
+        if (!verificationMethod) throw new Error(`${alg} verification method was not restored`)
+        expect(verificationMethod.id).not.toBe(originalMethod.id)
+        expect(repaired.didDocument?.authentication).toContain(verificationMethod.id)
+        expect(repaired.didDocument?.assertionMethod).toContain(verificationMethod.id)
+        expect(repaired.keys).toContainEqual({
+          kmsKeyId: expect.any(String),
+          didDocumentRelativeKeyId: verificationMethod.id.slice(repaired.did.length),
+        })
+        expect(repaired.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
+        const resolved = await second.dids.resolveVerificationMethodFromCreatedDidRecord(
+          verificationMethod.id,
+        )
+        expect(resolved.publicJwk.fingerprint).toBe(verificationMethod.publicKeyMultibase)
+        await second.shutdown()
+
+        const third = makeAgent(did, wallet, cryptosuite)
+        await third.initialize()
+        const [stable] = await third.dids.getCreatedDids({ method: 'webvh' })
+        expect(stable.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
+        await third.shutdown()
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    it(
+      `warm start adds an ${alg} key and keeps the ${otherCryptosuite} key when the suite changes`,
+      async () => {
+        const wallet = walletConfig(`webvh-${name}-switch`)
+        const did = `did:webvh:${name}-switch.example`
+        const first = makeAgent(did, wallet, otherCryptosuite)
+        await first.initialize()
+        const [created] = await first.dids.getCreatedDids({ method: 'webvh' })
+        const previousMethod = created.didDocument?.verificationMethod?.find(
+          method => getMultikeyMldsaAlgorithm(method) !== undefined,
+        )
+        if (!previousMethod) throw new Error(`${otherCryptosuite} verification method was not created`)
+        expect(getMultikeyMldsaAlgorithm(previousMethod)).not.toBe(alg)
+        const entriesBefore = (created.metadata.get('log') as DIDLog).length
+        await first.shutdown()
+
+        const second = makeAgent(did, wallet, cryptosuite)
+        await second.initialize()
+
+        expect(second.did).toBe(first.did)
+        const [switched] = await second.dids.getCreatedDids({ method: 'webvh' })
+        const document = switched.didDocument
+        if (!document) throw new Error('DID document was not found')
+        const mldsaMethods = (document.verificationMethod ?? []).filter(
+          method => getMultikeyMldsaAlgorithm(method) !== undefined,
+        )
+        expect(mldsaMethods).toHaveLength(2)
+        expect(mldsaMethods.map(method => method.id)).toContain(previousMethod.id)
+        const verificationMethod = findMldsaMethod(mldsaMethods)
+        if (!verificationMethod) throw new Error(`${alg} verification method was not created`)
+        const relationIds = (relations: typeof document.authentication) =>
+          (relations ?? []).map(method => (typeof method === 'string' ? method : method.id))
+        for (const relation of [document.authentication, document.assertionMethod]) {
+          expect(relationIds(relation)).toContain(verificationMethod.id)
+          // Kept, so credentials already signed with it still verify
+          expect(relationIds(relation)).toContain(previousMethod.id)
+        }
+        expect(findSigningVerificationMethodId(document, cryptosuite)).toBe(verificationMethod.id)
+        expect(switched.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
+        for (const method of [verificationMethod, previousMethod]) {
+          const resolved = await second.dids.resolveVerificationMethodFromCreatedDidRecord(method.id)
+          expect(resolved.publicJwk.fingerprint).toBe(method.publicKeyMultibase)
+        }
+        await second.shutdown()
+
+        // Both keys are backed by the KMS, so a further start changes nothing
+        const third = makeAgent(did, wallet, cryptosuite)
+        await third.initialize()
+        const [stable] = await third.dids.getCreatedDids({ method: 'webvh' })
+        expect(stable.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
+        await third.shutdown()
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    it(
+      `a credential signed with the ${otherCryptosuite} key before a switch to ${cryptosuite} still verifies`,
+      async () => {
+        const wallet = walletConfig(`webvh-${name}-switch-verify`)
+        const did = `did:webvh:${name}-switch-verify.example`
+        const first = makeAgent(did, wallet, otherCryptosuite)
+        await first.initialize()
+        const [created] = await first.dids.getCreatedDids({ method: 'webvh' })
+        if (!created.didDocument) throw new Error('DID document was not found')
+        const previousMethodId = findSigningVerificationMethodId(created.didDocument, otherCryptosuite)
+        if (!previousMethodId) throw new Error(`${otherCryptosuite} signing method was not found`)
+        const issued = await signerW3c(
+          first,
+          createW3cV2Credential({
+            type: ['VerifiableCredential'],
+            issuer: created.did,
+            credentialSubject: { id: created.did },
+          }),
+          previousMethodId,
+        )
+        expect(issued.securedCredential.proof).toMatchObject({
+          cryptosuite: otherCryptosuite,
+          verificationMethod: previousMethodId,
+        })
+        await first.shutdown()
+
+        const second = makeAgent(did, wallet, cryptosuite)
+        await second.initialize()
+        const [switched] = await second.dids.getCreatedDids({ method: 'webvh' })
+        if (!switched.didDocument) throw new Error('DID document was not found')
+        // The new suite signs with a key of its own parameter set...
+        const signingMethodId = findSigningVerificationMethodId(switched.didDocument, cryptosuite)
+        expect(signingMethodId).not.toBe(previousMethodId)
+        // ...while the credential issued before the switch still verifies against the updated document
+        const result = await second.w3cV2Credentials.verifyCredential({ credential: issued })
+        expect(result.error).toBeUndefined()
+        expect(result.isValid).toBe(true)
+        await second.shutdown()
+      },
+      TEST_TIMEOUT_MS,
+    )
+  })
 
   it(
     'cold start supports a path-based webvh location',
