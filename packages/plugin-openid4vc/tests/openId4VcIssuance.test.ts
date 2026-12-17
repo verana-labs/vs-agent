@@ -124,6 +124,14 @@ describe('in-process OpenID4VC issuance', () => {
     expect(metadata).not.toHaveProperty('client_attestation_pop_signing_alg_values_supported')
   }, 60_000)
 
+  it('refuses a token request without a DPoP proof', async () => {
+    const wallet = await rawWallet(agents)
+
+    const token = await wallet.requestToken()
+    expect(token.status).toBe(400)
+    expect(token.body.error).toBe('invalid_dpop_proof')
+  }, 60_000)
+
   it('requires no key attestation without a key attestation root', async () => {
     const response = await fetch(
       `${agents.issuer.publicApiBaseUrl}/.well-known/openid-credential-issuer/oid4vci/issuer`,
@@ -199,6 +207,54 @@ describe('OpenID4VC credential offer lifetime', () => {
   }, 60_000)
 })
 
+// `issuer.dpopRequired: false` admits a wallet without DPoP, and changes nothing for a wallet that sends a proof
+describe('OpenID4VC issuance without the DPoP requirement', () => {
+  let agents: Awaited<ReturnType<typeof startTestAgents>>
+
+  beforeAll(async () => {
+    agents = await startTestAgents({
+      ...(await createTestAgentsInput()),
+      issuerTrust: { dpopRequired: false },
+    })
+  }, 60_000)
+
+  afterAll(async () => {
+    await agents?.stop()
+  })
+
+  it('issues to a wallet that sends no DPoP proof', async () => {
+    const wallet = await rawWallet(agents)
+
+    const token = await wallet.requestToken()
+    expect(token.status).toBe(200)
+    expect(token.body.token_type).toBe('Bearer')
+
+    const credential = await wallet.requestCredential(token.body)
+    expect(credential.status).toBe(200)
+    expect(credential.body.credentials).toHaveLength(1)
+  }, 60_000)
+
+  it('binds the access token to the key of a wallet that sends a DPoP proof', async () => {
+    const wallet = await rawWallet(agents)
+
+    const token = await wallet.requestToken({ dpop: true })
+    expect(token.status).toBe(200)
+    expect(token.body.token_type).toBe('DPoP')
+
+    const withoutProof = await wallet.requestCredential(token.body)
+    expect(withoutProof.status).toBe(401)
+    expect(withoutProof.wwwAuthenticate).toContain('invalid_dpop_proof')
+  }, 60_000)
+
+  it('refuses a DPoP proof made for another endpoint', async () => {
+    const wallet = await rawWallet(agents)
+
+    const token = await wallet.requestToken({ dpop: true, htu: 'https://other.example/token' })
+    expect(token.status).toBe(400)
+    expect(token.body.error).toBe('invalid_dpop_proof')
+  }, 60_000)
+})
+
 describe('OpenID4VC issuer metadata with attestation roots', () => {
   let agents: Awaited<ReturnType<typeof startTestAgents>>
   let metadataBaseUrl: string
@@ -256,6 +312,99 @@ function proofTypesOf(metadata: unknown): Record<string, Record<string, unknown>
     string,
     Record<string, unknown>
   >
+}
+
+const PRE_AUTHORIZED_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:pre-authorized_code'
+
+type JsonObject = Record<string, any>
+
+// A wallet that speaks plain HTTP, so that a test decides whether it sends a DPoP proof. Credo's holder always sends one.
+async function rawWallet(agents: Awaited<ReturnType<typeof startTestAgents>>) {
+  const base = agents.issuer.publicApiBaseUrl
+  const readJson = async (url: string): Promise<JsonObject> =>
+    (await (await fetch(url, { headers: { accept: 'application/json' } })).json()) as JsonObject
+  const authorizationServer = await readJson(`${base}/.well-known/oauth-authorization-server/oid4vci/issuer`)
+  const issuer = await readJson(`${base}/.well-known/openid-credential-issuer/oid4vci/issuer`)
+
+  const { privateKey, publicKey } = await webcrypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  )
+  const { kty, crv, x, y } = await webcrypto.subtle.exportKey('jwk', publicKey)
+  const sign = async (header: JsonObject, payload: JsonObject): Promise<string> => {
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+    const input = `${encode({ alg: 'ES256', jwk: { kty, crv, x, y }, ...header })}.${encode(payload)}`
+    const signature = await webcrypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      privateKey,
+      Buffer.from(input),
+    )
+    return `${input}.${Buffer.from(signature).toString('base64url')}`
+  }
+  const now = () => Math.floor(Date.now() / 1000)
+
+  return {
+    requestToken: async (options: { dpop?: boolean; htu?: string } = {}) => {
+      const offer = await agents.issuer.service.createOffer({
+        jsonSchemaCredentialId: testCredentialConfiguration.id,
+        claims: { name: 'Grace Hopper', role: 'admiral' },
+        ttlSeconds: TTL_SECONDS,
+      })
+      const parameters = new URL(offer.credentialOffer).searchParams
+      const offerUri = parameters.get('credential_offer_uri')
+      const credentialOffer = offerUri
+        ? await readJson(offerUri)
+        : (JSON.parse(parameters.get('credential_offer') ?? '{}') as JsonObject)
+      const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' }
+      if (options.dpop) {
+        headers.DPoP = await sign(
+          { typ: 'dpop+jwt' },
+          {
+            htm: 'POST',
+            htu: options.htu ?? authorizationServer.token_endpoint,
+            iat: now(),
+            jti: webcrypto.randomUUID(),
+          },
+        )
+      }
+      const response = await fetch(authorizationServer.token_endpoint, {
+        method: 'POST',
+        headers,
+        body: new URLSearchParams({
+          grant_type: PRE_AUTHORIZED_CODE_GRANT,
+          'pre-authorized_code': credentialOffer.grants[PRE_AUTHORIZED_CODE_GRANT]['pre-authorized_code'],
+        }),
+      })
+      return { status: response.status, body: (await response.json()) as JsonObject }
+    },
+    // Sends the access token with no DPoP proof, as a wallet without DPoP does.
+    requestCredential: async (token: JsonObject) => {
+      const { c_nonce: nonce } = (await (
+        await fetch(issuer.nonce_endpoint, { method: 'POST' })
+      ).json()) as JsonObject
+      const proof = await sign(
+        { typ: 'openid4vci-proof+jwt' },
+        { aud: issuer.credential_issuer, iat: now(), nonce },
+      )
+      const response = await fetch(issuer.credential_endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `${token.token_type} ${token.access_token}`,
+        },
+        body: JSON.stringify({
+          credential_configuration_id: testCredentialConfiguration.id,
+          proofs: { jwt: [proof] },
+        }),
+      })
+      return {
+        status: response.status,
+        wwwAuthenticate: response.headers.get('www-authenticate') ?? '',
+        body: (await response.json().catch(() => ({}))) as JsonObject,
+      }
+    },
+  }
 }
 
 async function verifyEs256(jwt: string, encodedLeafCertificate: string): Promise<boolean> {

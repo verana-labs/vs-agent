@@ -97,9 +97,10 @@ itself.
 
 | Key | Requirement |
 | --- | --- |
-| `issuer` | OPTIONAL. Holds `signing`, `walletAttestationCertificates` and `keyAttestationCertificates`, each OPTIONAL. |
+| `issuer` | OPTIONAL. Holds `signing`, `walletAttestationCertificates`, `keyAttestationCertificates` and `dpopRequired`, each OPTIONAL. |
 | `issuer.walletAttestationCertificates` | X.509 roots of the accepted wallet providers. When non-empty, the agent requires a wallet attestation. |
 | `issuer.keyAttestationCertificates` | Roots for OpenID4VCI key attestations. When non-empty, the issuer metadata requires a key attestation on every proof. Absent, the `attestation` proof type is neither advertised nor accepted. |
+| `issuer.dpopRequired` | Boolean, `true` by default: the token endpoint refuses a request without a DPoP proof ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)). With `false`, a wallet without DPoP gets a bearer access token, which anyone who obtains it can use until it expires; a proof that a wallet sends is still verified and binds the token to its key. |
 | `verifier` | OPTIONAL. Holds an OPTIONAL `signing`. |
 
 The identifier segment of each capability is fixed: `issuer` and `verifier`, so the public paths
@@ -219,14 +220,45 @@ does not compare the `sub` of the token with the `uri` of the claim.
 lets the plugin take the fetch over; [#754](https://github.com/verana-labs/vs-agent/issues/754)
 carries the address ban.
 
-## Wallet accommodations
+## Interoperability
 
-The public router adapts a few responses to specific wallets, each one scoped as narrowly as the
-wallet's behaviour allows: openid4vci-kt (EUDI reference wallet) accept header and
-`key_attestations_required`; swiyu plain-JSON metadata and closed `ProofType` enum; wwWallet
-`scope` and DPoP algorithms; NL Wallet certificate-bound signed metadata; MOSIP Inji EdDSA
-request signing under the parallel did:web and Presentation Exchange details. Each lives next to
-the code it changes, with a one-line note.
+The agent never identifies a wallet. Nothing below depends on a user agent or on any other property
+of the caller: each behaviour applies to every client.
+
+### Requests the public endpoints tolerate
+
+The agent accepts these requests, although the standards do not ask it to. Its answer is the one
+that a conforming request gets.
+
+| Request | What the agent does | Code |
+| --- | --- | --- |
+| Issuer metadata with an `Accept` header that names both `application/jwt` and `application/json`, in any spelling, including the single range `application/jwt; application/json` | Serves plain JSON. Only a client that asks for `application/jwt` alone gets the signed metadata. | `accommodateLegacyMetadataAccept` |
+| Credential request in the form of the drafts before OpenID4VCI 1.0: `format` and `vct`, with no `credential_configuration_id` | Reads it as a request for the configuration of that `vct`. A `vct` that the agent does not issue is left as it is and gets the normal error. | `acceptDraftCredentialRequests` |
+| Issuer or authorization server metadata asked at the well-known path of `PUBLIC_API_BASE_URL`, not of the issuer identifier `{PUBLIC_API_BASE_URL}/oid4vci/issuer` | Serves the metadata of the issuer. A credential carries `PUBLIC_API_BASE_URL` as `iss`, so a wallet can derive this path from it. | `aliasBareWellKnownPath` |
+
+### Choices where the standards leave one
+
+These stay within the standards. They pick the option that more wallets can read, and they came
+from tests with openid4vci-kt (the EUDI reference wallet), swiyu, wwWallet, NL Wallet and MOSIP
+Inji.
+
+| Choice | Reason |
+| --- | --- |
+| Every credential configuration carries `scope`, which OpenID4VCI makes optional | Some wallets validate the metadata against a schema that requires it. |
+| The metadata lists `ES256` as the only DPoP algorithm | Credo otherwise lists every algorithm of its key store. |
+| The signed issuer metadata carries the certificate chain of the issuer in `x5c` | A wallet that asks for signed metadata checks the signature against this chain. |
+| The `attestation` proof type and `key_attestations_required` appear only when `issuer.keyAttestationCertificates` is set | A wallet that knows a closed set of proof types refuses metadata that holds another one. |
+| A `presentation_exchange` request, which the caller of `createPresentationRequest` chooses, uses `direct_post`, an `x509_san_dns` client identifier when it is signed with the certificate, the `vc+sd-jwt` format key, `limit_disclosure: preferred`, and a `pattern` beside each `const` filter | The draft of these wallets predates `x509_hash` and has no `dc+sd-jwt` key, they cannot build the encrypted response, and some match `pattern` only or refuse `limit_disclosure: required`. The verifier checks the disclosed claims itself. |
+
+### Settings that lower a requirement
+
+One setting trades security for reach, and the operator decides it: `issuer.dpopRequired`, in the
+[configuration file](#configuration-file). The agent requires DPoP by default.
+
+### Not supported
+
+A wallet that verifies only EdDSA request signatures over `did:web` cannot read a request that the
+agent signs with its DID: [#753](https://github.com/verana-labs/vs-agent/issues/753).
 
 ## Tests
 

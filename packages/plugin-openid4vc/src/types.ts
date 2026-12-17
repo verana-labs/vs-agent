@@ -39,6 +39,11 @@ export interface OpenId4VcConfigurationFile {
     signing?: OpenId4VcSigningOptions
     walletAttestationCertificates?: string[]
     keyAttestationCertificates?: string[]
+    /**
+     * Whether the token endpoint refuses a request that carries no DPoP proof. Defaults to `true`.
+     * With `false`, a proof that a wallet sends is still verified and binds the access token.
+     */
+    dpopRequired?: boolean
   }
   verifier?: {
     signing?: OpenId4VcSigningOptions

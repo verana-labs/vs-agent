@@ -81,6 +81,8 @@ export function setupOpenId4Vc(
         options.credentialOfferExpirationSeconds ?? CREDENTIAL_OFFER_EXPIRATION_SECONDS_DEFAULT,
       credentialRequestToCredentialMapper: input => getIssuerService().mapCredentialRequest(input),
       enableNotificationEndpoint: false,
+      // Without the requirement, a proof that a wallet sends is still verified and binds the access token.
+      dpopRequired: options.issuer?.dpopRequired === false ? false : 'atTokenEndpoint',
     },
     verifier: {
       baseUrl: `${options.publicApiBaseUrl}/oid4vp`,

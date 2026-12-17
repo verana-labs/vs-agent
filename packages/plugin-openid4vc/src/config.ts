@@ -82,6 +82,8 @@ function parseIssuer(value: unknown, path: string): void {
     if (field === 'signing') parseSigning(issuer.signing, fieldPath)
     else if (field === 'walletAttestationCertificates' || field === 'keyAttestationCertificates') {
       assertX509Certificates(issuer[field], fieldPath)
+    } else if (field === 'dpopRequired') {
+      if (typeof issuer.dpopRequired !== 'boolean') throw new Error(`${fieldPath} must be a boolean`)
     } else throw unknownField(fieldPath)
   }
 }
