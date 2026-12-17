@@ -158,6 +158,28 @@ describe('buildCredentialConfigurations', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('the CredentialSchema 3'))
   })
 
+  it('advertises no type for an archived schema or a schema of an archived Ecosystem', async () => {
+    const indexer = fakeIndexer([1, 2, 6])
+    indexer.getCredentialSchema.mockImplementation(async (id: number) => ({
+      id: Number(id),
+      ...SCHEMAS[Number(id)],
+      ...(Number(id) === 2 ? { archived: '2026-11-27T00:00:00Z' } : {}),
+      ...(Number(id) === 6 ? { ecosystem_id: 20 } : {}),
+    }))
+    indexer.getEcosystem.mockImplementation(async (id: number) => ({
+      id: Number(id),
+      did: ECOSYSTEMS[Number(id)],
+      ...(Number(id) === 20 ? { archived: '2026-11-27T00:00:00Z' } : {}),
+    }))
+    const agent = fakeAgent(indexer)
+
+    const configurations = await buildCredentialConfigurations(agent)
+
+    expect(configurations?.map(configuration => configuration.credentialSchemaId)).toEqual([1])
+    expect(agent.dids.resolve).toHaveBeenCalledTimes(1)
+    expect(logger.warn).not.toHaveBeenCalled()
+  })
+
   it('advertises a schema declaring an envelope claim, without that claim', async () => {
     const configurations = await buildCredentialConfigurations(fakeAgent(fakeIndexer([4])))
 
