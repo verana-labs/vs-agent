@@ -21,7 +21,10 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { createVsAgent, VsAgent } from '../src/agent'
 import { VeranaIndexerService } from '../src/blockchain/VeranaIndexerService'
+import { findSigningVerificationMethodId } from '../src/did/reusedDidDocument'
 import { setupBaseDidComm } from '../src/plugins/setupBaseDidComm'
+import { signerW3c } from '../src/utils/setupSelfTr'
+import { createW3cV2Credential } from '../src/utils/vcdm2'
 
 const TEST_TIMEOUT_MS = 60_000
 
@@ -218,7 +221,7 @@ describe('public DID startup lifecycle', () => {
     )
 
     it(
-      `warm start replaces the ${otherCryptosuite} key with an ${alg} key when the suite changes`,
+      `warm start adds an ${alg} key and keeps the ${otherCryptosuite} key when the suite changes`,
       async () => {
         const wallet = walletConfig(`webvh-${name}-switch`)
         const did = `did:webvh:${name}-switch.example`
@@ -243,19 +246,72 @@ describe('public DID startup lifecycle', () => {
         const mldsaMethods = (document.verificationMethod ?? []).filter(
           method => getMultikeyMldsaAlgorithm(method) !== undefined,
         )
-        expect(mldsaMethods.map(method => getMultikeyMldsaAlgorithm(method))).toEqual([alg])
-        const [verificationMethod] = mldsaMethods
+        expect(mldsaMethods).toHaveLength(2)
+        expect(mldsaMethods.map(method => method.id)).toContain(previousMethod.id)
+        const verificationMethod = findMldsaMethod(mldsaMethods)
+        if (!verificationMethod) throw new Error(`${alg} verification method was not created`)
         const relationIds = (relations: typeof document.authentication) =>
           (relations ?? []).map(method => (typeof method === 'string' ? method : method.id))
         for (const relation of [document.authentication, document.assertionMethod]) {
           expect(relationIds(relation)).toContain(verificationMethod.id)
-          expect(relationIds(relation)).not.toContain(previousMethod.id)
+          // Kept, so credentials already signed with it still verify
+          expect(relationIds(relation)).toContain(previousMethod.id)
         }
+        expect(findSigningVerificationMethodId(document, cryptosuite)).toBe(verificationMethod.id)
         expect(switched.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
-        const resolved = await second.dids.resolveVerificationMethodFromCreatedDidRecord(
-          verificationMethod.id,
+        for (const method of [verificationMethod, previousMethod]) {
+          const resolved = await second.dids.resolveVerificationMethodFromCreatedDidRecord(method.id)
+          expect(resolved.publicJwk.fingerprint).toBe(method.publicKeyMultibase)
+        }
+        await second.shutdown()
+
+        // Both keys are backed by the KMS, so a further start changes nothing
+        const third = makeAgent(did, wallet, cryptosuite)
+        await third.initialize()
+        const [stable] = await third.dids.getCreatedDids({ method: 'webvh' })
+        expect(stable.metadata.get('log') as DIDLog).toHaveLength(entriesBefore + 1)
+        await third.shutdown()
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    it(
+      `a credential signed with the ${otherCryptosuite} key before a switch to ${cryptosuite} still verifies`,
+      async () => {
+        const wallet = walletConfig(`webvh-${name}-switch-verify`)
+        const did = `did:webvh:${name}-switch-verify.example`
+        const first = makeAgent(did, wallet, otherCryptosuite)
+        await first.initialize()
+        const [created] = await first.dids.getCreatedDids({ method: 'webvh' })
+        if (!created.didDocument) throw new Error('DID document was not found')
+        const previousMethodId = findSigningVerificationMethodId(created.didDocument, otherCryptosuite)
+        if (!previousMethodId) throw new Error(`${otherCryptosuite} signing method was not found`)
+        const issued = await signerW3c(
+          first,
+          createW3cV2Credential({
+            type: ['VerifiableCredential'],
+            issuer: created.did,
+            credentialSubject: { id: created.did },
+          }),
+          previousMethodId,
         )
-        expect(resolved.publicJwk.fingerprint).toBe(verificationMethod.publicKeyMultibase)
+        expect(issued.securedCredential.proof).toMatchObject({
+          cryptosuite: otherCryptosuite,
+          verificationMethod: previousMethodId,
+        })
+        await first.shutdown()
+
+        const second = makeAgent(did, wallet, cryptosuite)
+        await second.initialize()
+        const [switched] = await second.dids.getCreatedDids({ method: 'webvh' })
+        if (!switched.didDocument) throw new Error('DID document was not found')
+        // The new suite signs with a key of its own parameter set...
+        const signingMethodId = findSigningVerificationMethodId(switched.didDocument, cryptosuite)
+        expect(signingMethodId).not.toBe(previousMethodId)
+        // ...while the credential issued before the switch still verifies against the updated document
+        const result = await second.w3cV2Credentials.verifyCredential({ credential: issued })
+        expect(result.error).toBeUndefined()
+        expect(result.isValid).toBe(true)
         await second.shutdown()
       },
       TEST_TIMEOUT_MS,

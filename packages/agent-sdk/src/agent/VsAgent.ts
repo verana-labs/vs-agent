@@ -473,8 +473,9 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
 
   /**
    * Makes sure the document publishes an ML-DSA key of the configured suite's parameter set, backed
-   * by the KMS. When the suite changed (e.g. ML-DSA-44 to ML-DSA-65), the ML-DSA keys of the previous
-   * suite are replaced, not kept: switching suites calls for fresh wallets and DIDs anyway.
+   * by the KMS. Only a method of that parameter set whose KMS key is missing or no longer matches is
+   * replaced. The ML-DSA keys of other parameter sets stay, as the Ed25519 key does, so credentials
+   * already signed with them still verify: signing picks the key by parameter set.
    */
   private async ensureMldsaKey(
     didRecord: DidRecord,
@@ -483,11 +484,6 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
     const algorithm = getMldsaAlgorithm(getDataIntegrityCryptosuite(this))
     if (!algorithm) return
 
-    const mldsaMethodIds = new Set(
-      (didDocument.verificationMethod ?? [])
-        .filter(method => getMultikeyMldsaAlgorithm(method) !== undefined)
-        .map(method => method.id),
-    )
     const verificationMethod = (didDocument.verificationMethod ?? []).find(
       method => getMultikeyMldsaAlgorithm(method) === algorithm,
     )
@@ -510,6 +506,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
     const { keyId, publicJwk } = await kms.createKey({ type: { kty: 'AKP', alg: algorithm } })
     const publicKeyMultibase = Kms.PublicJwk.fromPublicJwk(publicJwk).fingerprint
     const verificationMethodId = `${didDocument.id}#${publicKeyMultibase}`
+    const currentMethodId = verificationMethod?.id
 
     didDocument.context = [
       ...new Set([
@@ -522,7 +519,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       ]),
     ]
     didDocument.verificationMethod = [
-      ...(didDocument.verificationMethod ?? []).filter(method => !mldsaMethodIds.has(method.id)),
+      ...(didDocument.verificationMethod ?? []).filter(method => method.id !== currentMethodId),
       {
         controller: didDocument.id,
         id: verificationMethodId,
@@ -534,7 +531,7 @@ export class VsAgent<TModules extends BaseAgentModules = BaseAgentModules> exten
       const relationships = didDocument[purpose] ?? []
       didDocument[purpose] = [
         ...relationships.filter(
-          method => !mldsaMethodIds.has(typeof method === 'string' ? method : method.id),
+          method => (typeof method === 'string' ? method : method.id) !== currentMethodId,
         ),
         verificationMethodId,
       ]
