@@ -110,8 +110,7 @@ function* verificationMethodsForPurposes(
     for (const entry of didDocument[purpose] ?? []) {
       let verificationMethod: VerificationMethod
       try {
-        verificationMethod =
-          typeof entry === 'string' ? didDocument.dereferenceVerificationMethod(entry) : entry
+        verificationMethod = typeof entry === 'string' ? didDocument.getVerificationMethod(entry) : entry
       } catch {
         continue
       }

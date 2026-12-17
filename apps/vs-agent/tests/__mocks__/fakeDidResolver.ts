@@ -12,7 +12,9 @@ import { VsAgent } from '@verana-labs/vs-agent-sdk'
 export class FakeDidResolver implements DidResolver {
   public readonly supportedMethods = ['webvh', 'web']
   public readonly allowsCaching = false
-  public readonly allowsLocalDidRecord = false
+  // As the resolvers of did:web and did:webvh it stands in for: Credo reads a DID the agent created
+  // from its own record, which an agent needs while it starts, before the test registers it here
+  public readonly allowsLocalDidRecord = true
 
   private readonly didDocuments = new Map<string, DidDocument>()
 

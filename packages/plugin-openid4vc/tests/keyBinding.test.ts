@@ -46,7 +46,7 @@ const didDocument = ({
     id,
     assertionMethod,
     authentication,
-    dereferenceVerificationMethod: (id: string) => {
+    getVerificationMethod: (id: string) => {
       const method = dereferenced[id]
       if (!method) throw new Error(`dangling verification method ${id}`)
       return method
