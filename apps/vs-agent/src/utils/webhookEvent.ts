@@ -1,8 +1,6 @@
 import type { BaseLogger } from '@credo-ts/core'
 import type {
-  DidCommBasicMessageRecord,
   DidCommBasicMessageStateChangedEvent,
-  DidCommBasicMessageV2StateChangedEvent,
   DidCommConnectionStateChangedEvent,
   DidCommCredentialStateChangedEvent,
   DidCommDiscoverFeaturesDisclosureReceivedEvent,
@@ -151,22 +149,14 @@ export const webhookEvent = (agent: VsAgent, options: WebhookOptions, logger: Ba
       ),
   )
 
-  const basicMessageReceived = ({
-    payload,
-  }: {
-    payload: { basicMessageRecord: DidCommBasicMessageRecord }
-  }): void => {
-    const record = payload.basicMessageRecord
-    if (record.role !== DidCommBasicMessageRole.Receiver) return
-    deliver(EventType.MessageReceived, toBasicMessageDto(record))
-  }
+  // One event for both versions of the protocol
   agent.events.on<DidCommBasicMessageStateChangedEvent>(
     DidCommBasicMessageEventTypes.DidCommBasicMessageStateChanged,
-    basicMessageReceived,
-  )
-  agent.events.on<DidCommBasicMessageV2StateChangedEvent>(
-    DidCommBasicMessageEventTypes.DidCommBasicMessageV2StateChanged,
-    basicMessageReceived,
+    ({ payload }) => {
+      const record = payload.basicMessageRecord
+      if (record.role !== DidCommBasicMessageRole.Receiver) return
+      deliver(EventType.MessageReceived, toBasicMessageDto(record))
+    },
   )
 
   agent.events.on<VsAgentVtFlowStateUpdatedEvent>(

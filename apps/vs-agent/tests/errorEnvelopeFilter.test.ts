@@ -123,7 +123,7 @@ describe('v2 error envelope', () => {
     }).compile()
 
     app = moduleRef.createNestApplication()
-    commonAppConfig(app, false, true, false)
+    commonAppConfig(app, { publicApp: true, serveSwagger: false })
     await app.init()
   })
 
@@ -231,7 +231,7 @@ describe('v2 error envelope', () => {
       ],
     }).compile()
     const externalApp = externalModuleRef.createNestApplication()
-    commonAppConfig(externalApp, false, true, false)
+    commonAppConfig(externalApp, { publicApp: true, serveSwagger: false })
     await externalApp.init()
 
     try {

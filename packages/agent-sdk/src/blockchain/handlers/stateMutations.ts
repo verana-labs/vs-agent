@@ -15,7 +15,7 @@ import { classifyEcsSchema, isPublicServiceEcs } from '@verana-labs/vs-agent-mod
 
 import { VsAgent } from '../../agent/VsAgent'
 import { HOLDER_PARTICIPANT_TYPE, ISSUER_PARTICIPANT_TYPE } from '../../types'
-import { publicDidsOf, saveAttestedResource } from '../../utils/agent'
+import { findAttestedResources, publicDidsOf, saveAttestedResource } from '../../utils/agent'
 import { getEcsSchemas } from '../../utils/data'
 import { waitUntilOwnDidIsPubliclyResolvable } from '../../utils/didReadiness'
 import { generateDigestSRI, getDataIntegrityCryptosuite } from '../../utils/setupSelfTr'
@@ -23,9 +23,11 @@ import { composeEcsClaims, EcsClaims } from '../../utils/ecsClaims'
 import {
   createJsc,
   detachVtjscPublications,
+  findExchangeCredentialId,
   findMetadataEntry,
   reattachVtjscPublication,
   rebindEcsCredentialSchema,
+  relinkTrustCredentials,
   removeStoredTrustCredential,
   saveVtjscTypeMetadata,
   withdrawSelfIssuedEcsCredentials,
@@ -457,6 +459,8 @@ export async function reconcileVtjscPublications(
     return
   }
 
+  await relinkHolderTrustCredentials(agent, indexer)
+
   // [VSA-VTI-VTJSC]: the Ecosystem controller is the agent whose DID is `Ecosystem.did`. Another
   // agent of the same Corporation does not control the Ecosystem and publishes no VTJSC for it.
   const ownDids = await publicDidsOf(agent)
@@ -536,6 +540,53 @@ export async function reconcileVtjscPublications(
   await detachUncontrolledVtjscPublications(agent, indexer, chainId, reconciled, ownDids)
 
   if (ecsClaims) await reconcileSelfIssuedEcsCredentials(agent, indexer, ecsClaims)
+}
+
+async function relinkHolderTrustCredentials(agent: VsAgent, indexer: VeranaIndexerService): Promise<void> {
+  let holders: Map<string, string> | undefined
+  try {
+    const relinked = await relinkTrustCredentials(agent, async credentialId => {
+      holders ??= await holderParticipantsByCredentialId(agent)
+      const participantId = holders.get(credentialId)
+      if (!participantId) return false
+      const participant = await indexer.findParticipant(participantId).catch((e: Error) => {
+        agent.config.logger.warn(
+          `[trust-credential] Could not read HOLDER participant ${participantId}, its linked VP stays as it is: ${e.message}`,
+        )
+        return undefined
+      })
+      return (
+        participant?.role === HOLDER_PARTICIPANT_TYPE &&
+        participant.did === agent.did &&
+        !participant.revoked &&
+        !participant.slashed
+      )
+    })
+    for (const serviceId of relinked) {
+      agent.config.logger.info(`[trust-credential] Published the linked VP ${serviceId} again`)
+    }
+  } catch (e) {
+    agent.config.logger.error(
+      '[trust-credential] Failed to publish the linked VPs of HOLDER credentials again',
+      e as Error,
+    )
+  }
+}
+
+async function holderParticipantsByCredentialId(agent: VsAgent): Promise<Map<string, string>> {
+  const agentContext = agent.context
+  const service = agentContext.dependencyManager.resolve(VtFlowService)
+  const holders = new Map<string, string>()
+  for (const record of await service.findAllByQuery(agentContext, { role: VtFlowRole.Applicant })) {
+    if (!record.applicantParticipantId) continue
+    const credentialId =
+      record.credentialId ??
+      (record.credentialExchangeRecordId
+        ? await findExchangeCredentialId(agent, record.credentialExchangeRecordId).catch(() => undefined)
+        : undefined)
+    if (credentialId) holders.set(credentialId, String(record.applicantParticipantId))
+  }
+  return holders
 }
 
 /** The `_vt/jsc` key that `createJsc` writes for an on-chain `CredentialSchema`. */
@@ -719,7 +770,8 @@ export async function publishAnonCredsSchemaForVtjsc(
 
   const { schemaId } = schemaState
   const schemaRepository = agent.dependencyManager.resolve(AnonCredsSchemaRepository)
-  const schemaRecord = await schemaRepository.findBySchemaId(agent.context, schemaId)
+  const [schemaRecord, ...duplicates] = await schemaRepository.findByQuery(agent.context, { schemaId })
+  for (const duplicate of duplicates) await schemaRepository.delete(agent.context, duplicate)
   if (schemaRecord) {
     schemaRecord.setTag('relatedJsonSchemaCredentialId', jsonSchemaCredentialId)
     await schemaRepository.update(agent.context, schemaRecord)
@@ -727,7 +779,11 @@ export async function publishAnonCredsSchemaForVtjsc(
 
   // the did:web layout builds no attested resource: it serves the object from the AnonCreds record
   const { attestedResource } = registrationMetadata as { attestedResource?: Record<string, unknown> }
-  if (attestedResource) {
+  const [alreadyStored, ...duplicateResources] = attestedResource
+    ? await findAttestedResources(agent, { attestedResourceId: attestedResource.id as string })
+    : []
+  for (const duplicate of duplicateResources) await agent.genericRecords.delete(duplicate)
+  if (attestedResource && !alreadyStored) {
     await saveAttestedResource(agent, attestedResource, {
       resourceType: 'anonCredsSchema',
       relatedJsonSchemaCredentialId: jsonSchemaCredentialId,

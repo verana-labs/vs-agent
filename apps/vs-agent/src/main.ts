@@ -59,9 +59,11 @@ import {
   keyDerivationMethodMap,
   ADMIN_API_AUTH_MODE,
   ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
+  ADMIN_API_CORS_ORIGINS,
   ADMIN_API_PUBLIC_URL,
   ADMIN_API_TRUSTED_NETWORKS,
   ADMIN_V2_TAGS,
+  resolveCors,
   validateAdminApiConfig,
   DEFAULT_ADMIN_API_LOG_LEVEL,
   DEFAULT_AGENT_LOG_LEVEL,
@@ -69,6 +71,8 @@ import {
   SUPERSEDED_VAR_WARNINGS,
   validateRuntimeConfig,
   ENABLED_PLUGINS,
+  PLUGIN_DIRECTORY,
+  PLUGIN_PACKAGES,
   EVENTS_WEBHOOK_API_KEY,
   EVENTS_WEBHOOK_URL,
   POSTGRES_HOST,
@@ -98,7 +102,11 @@ import { PublicModule } from './public.module'
 import { parseTrustedNetworks, restrictDocsToTrustedPeers } from './security'
 import {
   commonAppConfig,
+  BASE_CREDO_MODULES,
+  loadPluginPackages,
   mountPublicPluginMiddleware,
+  pluginCollisions,
+  pluginDirectoryOf,
   registerNestPluginEvents,
   registerNestPluginIndexerHandlers,
   readDiscoveryOptions,
@@ -113,8 +121,11 @@ import {
   buildUiConfig,
   serveUiIndex,
 } from './utils'
+import { CORE_DIDCOMM_SEGMENTS } from './utils/didcommModules'
 
 const SELECTABLE_PLUGINS = ['chat', 'mrtd']
+// The plugins of this repository, loaded or not: an external plugin takes none of their names
+const BUILT_IN_PLUGIN_NAMES = [...SELECTABLE_PLUGINS, 'openid4vc', VtFlowNestPlugin.name]
 
 const ADMIN_TAGS = Object.fromEntries(
   Object.entries(ADMIN_V2_TAGS).filter(
@@ -126,12 +137,20 @@ const AGENT_LOG_LEVEL = resolveLogLevel(AGENT_LOG_LEVEL_NAME, DEFAULT_AGENT_LOG_
 const ADMIN_API_LOG_LEVEL = resolveLogLevel(ADMIN_API_LOG_LEVEL_NAME, DEFAULT_ADMIN_API_LOG_LEVEL)
 
 export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) => {
-  const { port, cors, publicApiBaseUrl, nestPlugins = [], bootstrapState } = serverConfig
+  const {
+    port,
+    cors,
+    adminCorsOrigins = [],
+    publicApiBaseUrl,
+    nestPlugins = [],
+    bootstrapState,
+  } = serverConfig
 
   // Nest's global level governs the plain @nestjs/common loggers (the credo agent uses AGENT_LOG_LEVEL).
   const nestLogLevels = toNestLogLevels(ADMIN_API_LOG_LEVEL)
 
   const trustedNetworks = parseTrustedNetworks(ADMIN_API_TRUSTED_NETWORKS)
+  const resolvedCors = resolveCors(adminCorsOrigins, cors)
   const adminApp = await NestFactory.create(
     VsAgentModule.register(agent, publicApiBaseUrl, nestPlugins, {
       authMode: ADMIN_API_AUTH_MODE,
@@ -143,14 +162,22 @@ export const startServers = async (agent: VsAgent, serverConfig: ServerConfig) =
     { logger: nestLogLevels },
   )
   adminApp.use(restrictDocsToTrustedPeers(trustedNetworks))
-  commonAppConfig(adminApp, cors, false, true, ADMIN_TAGS)
+  if (ADMIN_API_AUTH_MODE === 'internal' && adminCorsOrigins.length > 0) {
+    agent.config.logger.warn(
+      'ADMIN_API_CORS_ORIGINS is set in internal mode: a listed origin open in a browser inside ADMIN_API_TRUSTED_NETWORKS can call the Admin API without a token',
+    )
+  }
+  commonAppConfig(adminApp, {
+    cors: resolvedCors.admin,
+    adminTags: ADMIN_TAGS,
+  })
   await adminApp.listen(port)
 
   // PublicModule-specific config
   const publicApp = await NestFactory.create(PublicModule.register(agent, publicApiBaseUrl), {
     logger: nestLogLevels,
   })
-  commonAppConfig(publicApp, cors, true)
+  commonAppConfig(publicApp, { cors: resolvedCors.public, publicApp: true })
   mountPublicPluginMiddleware(publicApp.getHttpAdapter().getInstance(), nestPlugins)
 
   // The dashboard reads its runtime config from index.html, so serve that one with it injected
@@ -293,6 +320,7 @@ const run = async () => {
       publicUrl: ADMIN_API_PUBLIC_URL,
       allowedAccounts: ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS,
       trustedNetworks: ADMIN_API_TRUSTED_NETWORKS,
+      corsOrigins: ADMIN_API_CORS_ORIGINS,
     }),
   )
 
@@ -308,6 +336,14 @@ const run = async () => {
     openId4VcOptions = openId4Vc.options
     configErrors.push(...openId4Vc.errors)
   }
+
+  // The compiled main sits in `build/src` of the app, and the plugin directory next to `build`
+  const externalPlugins = await loadPluginPackages(PLUGIN_PACKAGES, {
+    pluginDirectory: pluginDirectoryOf(path.join(__dirname, '../..'), PLUGIN_DIRECTORY),
+    logger: serverLogger,
+  })
+  configErrors.push(...externalPlugins.errors)
+  for (const warning of externalPlugins.warnings) serverLogger.warn(warning)
 
   if (configErrors.length > 0 || !didLocation) {
     serverLogger.error(`Invalid configuration:\n- ${configErrors.join('\n- ')}`)
@@ -350,8 +386,7 @@ const run = async () => {
       'MRTD_MASTER_LIST_CSCA_LOCATION is set but the MRTD plugin could not be loaded, eMRTD verification is disabled. Use the vs-agent-mrtd Docker image to enable it.',
     )
 
-  // Build the list of active NestJS plugins
-  const nestPlugins: VsAgentNestPlugin[] = [
+  const builtInPlugins: VsAgentNestPlugin[] = [
     ...(chatModule ? [chatModule.ChatPlugin({ defaultProfile: ecsServiceProfile })] : []),
     ...(mrtdModule
       ? [mrtdModule.MrtdPlugin({ masterListCscaLocation: MRTD_MASTER_LIST_CSCA_LOCATION })]
@@ -359,6 +394,29 @@ const run = async () => {
     ...(openId4VcOptions ? [OpenId4VcPlugin(openId4VcOptions)] : []),
     VtFlowNestPlugin,
   ]
+
+  // An external plugin takes no name, Credo module or DIDComm module that the agent or a built-in
+  // plugin has: the Credo modules are merged by key, so it would replace one of them silently.
+  const collisions = pluginCollisions(externalPlugins.loaded, {
+    pluginNames: BUILT_IN_PLUGIN_NAMES,
+    builtInPlugins,
+    credoModules: BASE_CREDO_MODULES,
+    didcommModules: CORE_DIDCOMM_SEGMENTS,
+  })
+  if (collisions.length > 0) {
+    serverLogger.error(`Invalid configuration:\n- ${collisions.join('\n- ')}`)
+    process.exit(1)
+  }
+
+  // Build the list of active NestJS plugins
+  const nestPlugins: VsAgentNestPlugin[] = [
+    ...builtInPlugins,
+    ...externalPlugins.loaded.map(({ plugin }) => plugin),
+  ]
+  if (externalPlugins.loaded.length > 0)
+    serverLogger.info(
+      `External plugins loaded: ${externalPlugins.loaded.map(({ packageName, plugin }) => `${plugin.name} (${packageName})`).join(', ')}`,
+    )
 
   const indexerService = new VeranaIndexerService({
     baseUrl: VERANA_INDEXER_BASE_URL,
@@ -455,6 +513,7 @@ const run = async () => {
   const conf: ServerConfig = {
     port: ADMIN_API_PORT,
     cors: USE_CORS,
+    adminCorsOrigins: ADMIN_API_CORS_ORIGINS,
     logger: serverLogger,
     publicApiBaseUrl,
     endpoints,

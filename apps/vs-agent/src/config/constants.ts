@@ -40,6 +40,10 @@ export const ADMIN_API_TRUSTED_NETWORKS = process.env.ADMIN_API_TRUSTED_NETWORKS
       .map(s => s.trim())
       .filter(s => s.length > 0)
   : DEFAULT_ADMIN_API_TRUSTED_NETWORKS
+export const ADMIN_API_CORS_ORIGINS = (process.env.ADMIN_API_CORS_ORIGINS ?? '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean)
 
 export const EVENTS_WEBHOOK_URL = process.env.EVENTS_WEBHOOK_URL?.trim() || undefined
 export const EVENTS_WEBHOOK_API_KEY = process.env.EVENTS_WEBHOOK_API_KEY?.trim() || undefined
@@ -229,3 +233,17 @@ export const ENABLED_PLUGINS: string[] = (process.env.VS_AGENT_PLUGINS ?? 'chat'
   .split(',')
   .map(s => s.trim())
   .filter(Boolean)
+
+// External plugins, comma-separated: the names of npm packages installed in the plugin directory, loaded
+// after the built-in plugins. A name given twice is loaded once.
+export const PLUGIN_PACKAGES: string[] = [
+  ...new Set(
+    (process.env.VS_AGENT_PLUGIN_PACKAGES ?? '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean),
+  ),
+]
+
+// Where the external plugins are installed. Default: the `plugins` directory of the app.
+export const PLUGIN_DIRECTORY = process.env.VS_AGENT_PLUGIN_DIR?.trim() || undefined
