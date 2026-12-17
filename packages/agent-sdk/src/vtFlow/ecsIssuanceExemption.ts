@@ -1,17 +1,28 @@
 import type { BaseLogger } from '@credo-ts/core'
-import type { VtFlowEcsIssuanceExemptionContext } from '@verana-labs/credo-ts-didcomm-vt-flow'
-
+import {
+  type VtFlowApi,
+  type VtFlowEcsIssuanceExemptionContext,
+  type VtFlowRequestPurpose,
+  VtFlowRole,
+  VtFlowVariant,
+  isVtFlowRenewable,
+  isVtFlowTerminalState,
+} from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { classifyEcsSchema, isPublicServiceEcs } from '@verana-labs/vs-agent-model'
 
+import { isActiveParticipant } from '../blockchain/AuthorizationService'
+import { ParticipantRole } from '../blockchain/types'
 import { VeranaIndexerService } from '../blockchain/VeranaIndexerService'
 
 const PENDING_OP_STATE = 'PENDING'
+const VALIDATED_OP_STATE = 'VALIDATED'
 
 export interface EcsIssuanceExemptionOptions {
   indexer: VeranaIndexerService
   // Read on each call: a did:webvh agent only knows its SCID-bearing DID once it has initialized.
   agent: { readonly did?: string }
   trustedEcosystemDids?: string[]
+  findFlows: VtFlowApi['findAllByQuery']
   logger?: BaseLogger
 }
 
@@ -23,12 +34,12 @@ export async function isEcsIssuanceExempt(
   options: EcsIssuanceExemptionOptions,
   { agentContext, peerDid, purpose }: VtFlowEcsIssuanceExemptionContext,
 ): Promise<boolean> {
-  const { indexer, agent, trustedEcosystemDids } = options
+  const { indexer, agent, trustedEcosystemDids, findFlows } = options
   const logger = options.logger ?? agentContext.config.logger
   if (!agent.did || !purpose.participantId) return false
 
   try {
-    const schemaId = await schemaOfPendingOnboarding(indexer, purpose.participantId, peerDid, agent.did)
+    const schemaId = await schemaOfOnboarding(indexer, findFlows, purpose, peerDid, agent.did)
     if (schemaId === undefined) return false
 
     return await isTrustedEcsSchema(indexer, schemaId, trustedEcosystemDids)
@@ -38,21 +49,36 @@ export async function isEcsIssuanceExempt(
   }
 }
 
-// The applicant paid for a PENDING Participant entry that names this agent as its validator; that
-// entry, not a self-issued credential, is what earns the connection.
-async function schemaOfPendingOnboarding(
+// The applicant paid for a Participant entry that names this agent as its validator; that entry,
+// not a self-issued credential, is what earns the connection.
+async function schemaOfOnboarding(
   indexer: VeranaIndexerService,
-  participantId: string,
+  findFlows: EcsIssuanceExemptionOptions['findFlows'],
+  { participantId, participantSessionId }: VtFlowRequestPurpose,
   peerDid: string,
   ownDid: string,
 ): Promise<number | undefined> {
-  const id = toEntityId(participantId)
+  const id = toEntityId(participantId ?? '')
   if (id === undefined) return undefined
 
   const participant = await indexer.getParticipant(id)
   if (!participant || participant.did !== peerDid) return undefined
-  if (participant.op_state !== PENDING_OP_STATE) return undefined
   if (participant.revoked || participant.slashed) return undefined
+  if (participant.op_state !== PENDING_OP_STATE) {
+    // [VSA-DC-CONN-2]: a VALIDATED HOLDER reconnects to collect a credential its flow has not delivered.
+    if (participant.op_state !== VALIDATED_OP_STATE || participant.role !== ParticipantRole.Holder)
+      return undefined
+    if (!participantSessionId || !isActiveParticipant(participant)) return undefined
+    const [flow] = (
+      await findFlows({
+        role: VtFlowRole.Validator,
+        applicantParticipantId: String(id),
+        flowVariant: VtFlowVariant.OnboardingProcess,
+      })
+    ).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    if (flow?.participantSessionId !== participantSessionId) return undefined
+    if (isVtFlowTerminalState(flow.state) || isVtFlowRenewable(flow)) return undefined
+  }
   if (participant.validator_participant_id == null) return undefined
 
   const validator = await indexer.getParticipant(participant.validator_participant_id)

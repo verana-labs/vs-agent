@@ -68,9 +68,10 @@ export type VtFlowAssertVerifiableServiceHook = (
   ctx: VtFlowAssertVerifiableServiceContext,
 ) => Promise<boolean>
 
-/** What the peer is asking this agent for: the on-chain `participantId` of an onboarding-request, or the `schemaId` of a direct issuance-request. */
+/** What the peer is asking this agent for: the on-chain `participantId` and `participantSessionId` of an onboarding-request, or the `schemaId` of a direct issuance-request. */
 export interface VtFlowRequestPurpose {
   participantId?: string
+  participantSessionId?: string
   schemaId?: string
 }
 
