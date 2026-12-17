@@ -1933,9 +1933,29 @@ describe('VtFlowService VS-CONN-VS gate', () => {
     await service.processReceiveOnboardingRequest(makeMessageContext({}) as never)
 
     expect(checkEcsIssuanceExemption).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: { participantId: '42' } }),
+      expect.objectContaining({ purpose: { participantId: '42', participantSessionId: 'sess-1' } }),
     )
     expect(repository.save).toHaveBeenCalled()
+  })
+
+  // [VSA-VTI-FLOW-OP-OVERRIDE-4]: the exemption covers the applicant that reconnects to collect its credential
+  it('re-attaches a VALIDATED flow to the new connection when the exemption admits its session', async () => {
+    const validated = makeRecord({ role: VtFlowRole.Validator, state: VtFlowState.Validated })
+    const { service, repository, agentContext } = makeService(
+      validated,
+      { id: 'conn-old', theirDid: 'did:web:agent-peer' },
+      {
+        assertVerifiableService: async () => false,
+        checkEcsIssuanceExemption: async ({ purpose }: { purpose: { participantSessionId?: string } }) =>
+          purpose.participantSessionId === validated.participantSessionId,
+      },
+    )
+
+    const record = await service.processReceiveOnboardingRequest(makeMessageContext(agentContext) as never)
+
+    expect(record.state).toBe(VtFlowState.Validated)
+    expect(record.connectionId).toBe('conn-new')
+    expect(repository.update).toHaveBeenCalledWith(agentContext, record)
   })
 })
 

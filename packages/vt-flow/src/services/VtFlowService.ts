@@ -345,6 +345,7 @@ export class VtFlowService {
       })
     await this.checkRequestFromVerifiableService(agentContext, connection, record, !existing, {
       participantId: message.participantId,
+      participantSessionId: message.participantSessionId,
     })
 
     if (existing) {

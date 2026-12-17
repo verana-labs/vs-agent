@@ -1377,6 +1377,7 @@ export class VtFlowOrchestrator {
         indexer: this.agent.indexer,
         agent: this.agent,
         trustedEcosystemDids: this.agent.trustedEcosystemDids,
+        findFlows: query => this.resolveVtFlowApi().findAllByQuery(query),
       },
       context,
     )
