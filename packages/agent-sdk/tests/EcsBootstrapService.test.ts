@@ -557,6 +557,30 @@ describe('EcsBootstrapService delegated', () => {
     expect(mocks.chain.startParticipantOP).not.toHaveBeenCalled()
   })
 
+  it('fails when the schema of the parent is archived', async () => {
+    const mocks = makeMocks()
+    onlyParentIssuer(mocks)
+    mocks.indexer.getCredentialSchema.mockResolvedValue({
+      ...serviceSchema,
+      archived: '2026-11-27T00:00:00Z',
+    })
+    const service = makeService(mocks, { ...delegated, verifyPeer: async () => true })
+
+    await expect(service.run()).rejects.toThrow('or its Ecosystem is archived')
+    expect(mocks.chain.startParticipantOP).not.toHaveBeenCalled()
+  })
+
+  it('fails when the Ecosystem of the parent schema is archived', async () => {
+    const mocks = makeMocks()
+    onlyParentIssuer(mocks)
+    const ecosystem = await mocks.indexer.getEcosystem()
+    mocks.indexer.getEcosystem.mockResolvedValue({ ...ecosystem, archived: '2026-11-27T00:00:00Z' })
+    const service = makeService(mocks, { ...delegated, verifyPeer: async () => true })
+
+    await expect(service.run()).rejects.toThrow('or its Ecosystem is archived')
+    expect(mocks.chain.startParticipantOP).not.toHaveBeenCalled()
+  })
+
   it('starts the onboarding when no allowlist is configured', async () => {
     const mocks = makeMocks()
     onlyParentIssuer(mocks)

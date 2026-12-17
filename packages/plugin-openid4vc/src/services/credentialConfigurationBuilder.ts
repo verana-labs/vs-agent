@@ -1,10 +1,5 @@
 import type { OpenId4VcCredentialConfiguration } from '../types'
-import type {
-  CredentialSchemaDto,
-  EcosystemDto,
-  IndexerSchemaReader,
-  VsAgent,
-} from '@verana-labs/vs-agent-sdk'
+import type { IndexerSchemaReader, VsAgent } from '@verana-labs/vs-agent-sdk'
 
 import { isReservedClaimName } from '../config'
 
@@ -12,6 +7,8 @@ import {
   AnonCredsTrustError,
   AnonCredsTrustErrorReason,
   getDidWebHttpsBaseUrl,
+  isCredentialSchemaArchived,
+  memoizedSchemaReader,
   ParticipantRole,
   ParticipantState,
   readJsonSchema,
@@ -38,6 +35,12 @@ export async function buildCredentialConfigurations(
   const configurations: OpenId4VcCredentialConfiguration[] = []
   for (const credentialSchemaId of credentialSchemaIds) {
     try {
+      if (await isCredentialSchemaArchived(reader, await reader.getCredentialSchema(credentialSchemaId))) {
+        agent.config.logger.info(
+          `[OpenID4VC] the CredentialSchema ${credentialSchemaId} or its Ecosystem is archived, so the issuer advertises no credential type for it ([VSA-VTI-ECS-SELF-4])`,
+        )
+        continue
+      }
       configurations.push(await buildCredentialConfiguration(agent, reader, credentialSchemaId, chainId))
     } catch (error) {
       agent.config.logger.warn(
@@ -131,20 +134,4 @@ async function buildCredentialConfiguration(
 // supplies would assert a subject the issuer never checked.
 function isEnvelopeClaim(claim: string): boolean {
   return claim === 'id' || isReservedClaimName(claim)
-}
-
-function memoizedSchemaReader(reader: IndexerSchemaReader): IndexerSchemaReader {
-  const schemas = new Map<string, Promise<CredentialSchemaDto>>()
-  const ecosystems = new Map<string, Promise<EcosystemDto | undefined>>()
-
-  const once = <T>(cache: Map<string, Promise<T>>, id: string | number, read: () => Promise<T>) => {
-    const pending = cache.get(String(id)) ?? read()
-    cache.set(String(id), pending)
-    return pending
-  }
-
-  return {
-    getCredentialSchema: id => once(schemas, id, () => reader.getCredentialSchema(id)),
-    getEcosystem: id => once(ecosystems, id, () => reader.getEcosystem(id)),
-  }
 }
