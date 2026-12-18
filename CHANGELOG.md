@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/verana-labs/vs-agent/compare/v2.0.0...v2.1.0) (2026-12-18)
+
+
+### Features
+
+* bump credo-ts ([#899](https://github.com/verana-labs/vs-agent/issues/899)) ([6fcd619](https://github.com/verana-labs/vs-agent/commit/6fcd619b4d1916a7b90c4c55cba5357fef4c27c4))
+* **openid4vc:** add issuer.dpopRequired to accept wallets without DPoP ([#903](https://github.com/verana-labs/vs-agent/issues/903)) ([f5ef758](https://github.com/verana-labs/vs-agent/commit/f5ef758dbad9006a20e7ee634983dbb152228203))
+* **vs-agent:** add a CORS origin allowlist for the admin API ([#889](https://github.com/verana-labs/vs-agent/issues/889)) ([d28beb3](https://github.com/verana-labs/vs-agent/commit/d28beb36e43d41dc802e286ed6985f845b72c83c))
+* **vs-agent:** load external plugin packages named in VS_AGENT_PLUGIN_PACKAGES ([#858](https://github.com/verana-labs/vs-agent/issues/858)) ([e044797](https://github.com/verana-labs/vs-agent/commit/e0447974aaba569dbcb7251ca65028e66d8e287c))
+
+
+### Bug Fixes
+
+* **agent-sdk:** keep the linked VP of the credential that replaced a revoked one ([#893](https://github.com/verana-labs/vs-agent/issues/893)) ([1266763](https://github.com/verana-labs/vs-agent/commit/12667630399f38f92278bb8140248718f87d110c))
+* let a validated applicant reconnect for its ECS credential ([#901](https://github.com/verana-labs/vs-agent/issues/901)) ([bfe9a14](https://github.com/verana-labs/vs-agent/commit/bfe9a14c39c1838ecec6ce7317d004b9354e8413))
+* skip the issuer entries of an archived schema or Ecosystem at startup ([#894](https://github.com/verana-labs/vs-agent/issues/894)) ([aecbc24](https://github.com/verana-labs/vs-agent/commit/aecbc240cad9171e2d56d511bae47ef72ca2abf0))
+* **vs-agent:** allow no cross-origin call to the admin API with an empty origin list ([#896](https://github.com/verana-labs/vs-agent/issues/896)) ([25cd8a8](https://github.com/verana-labs/vs-agent/commit/25cd8a848b8aa48ef6f699872391cff6860f193b))
+
 ## [2.0.0](https://github.com/verana-labs/vs-agent/compare/v1.12.0...v2.0.0) (2026-12-02)
 
 
