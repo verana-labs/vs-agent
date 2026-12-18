@@ -1,3 +1,5 @@
+import type { WhoRetriesStatus } from '@credo-ts/didcomm'
+
 import { CredoError } from '@credo-ts/core'
 
 import { VtFlowState } from '../types'
@@ -141,6 +143,7 @@ export class VtFlowError extends CredoError {
   public constructor(
     public readonly code: VtFlowErrorCode,
     message: string,
+    public readonly whoRetries?: WhoRetriesStatus,
   ) {
     super(message)
   }

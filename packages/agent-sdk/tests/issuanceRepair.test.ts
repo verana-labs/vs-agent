@@ -1,5 +1,11 @@
-import { DidCommCredentialEventTypes, DidCommCredentialState, MessageSendingError } from '@credo-ts/didcomm'
 import {
+  DidCommCredentialEventTypes,
+  DidCommCredentialState,
+  MessageSendingError,
+  WhoRetriesStatus,
+} from '@credo-ts/didcomm'
+import {
+  VtFlowErrorCode,
   VtFlowEventTypes,
   VtFlowRole,
   VtFlowService,
@@ -25,6 +31,7 @@ describe('applicant issuance repair', () => {
   function makeRepairAgent(flow: Record<string, unknown> = {}) {
     const handlers = new Map<string, Array<(event: unknown) => unknown>>()
     let middleware!: (context: unknown, next: () => Promise<void>) => Promise<void>
+    const middlewares: (typeof middleware)[] = []
     const record: Record<string, unknown> & { id: string } = {
       id: `flow-${++flows}`,
       role: VtFlowRole.Applicant,
@@ -54,8 +61,20 @@ describe('applicant issuance repair', () => {
       }),
     }
     const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const indexer = {
+      getParticipant: vi.fn(
+        async (): Promise<Record<string, unknown> | undefined> => ({
+          id: 42,
+          effective_from: '2020-01-01T00:00:00Z',
+          revoked: null,
+          slashed: null,
+        }),
+      ),
+    }
+    const connections = { findById: vi.fn(async () => ({ isReady: true })) }
     const agent = {
       context: {},
+      indexer,
       events: {
         on: (type: string, handler: (event: unknown) => unknown) =>
           handlers.set(type, [...(handlers.get(type) ?? []), handler]),
@@ -66,9 +85,10 @@ describe('applicant issuance repair', () => {
       didcomm: {
         registerMessageHandlerMiddleware: (registered: typeof middleware) => {
           middleware = registered
+          middlewares.push(registered)
         },
         credentials: { findAllByQuery: vi.fn(async () => [exchange]) },
-        connections: { findById: vi.fn(async () => ({ isReady: true })) },
+        connections,
       },
     }
     watchIssuanceRepair(agent as never, logger as never)
@@ -95,7 +115,27 @@ describe('applicant issuance repair', () => {
         },
         async () => undefined,
       )
-    return { record, exchange, vtFlowApi, logger, emit, credentialEvent, report }
+    // a vt-flow problem-report on the thread of the flow, as the dispatcher hands it to every middleware
+    const vtFlowReport = async (
+      code: string = VtFlowErrorCode.InternalError,
+      whoRetries: WhoRetriesStatus = WhoRetriesStatus.You,
+    ) => {
+      const message = { id: 'report-2', threadId: 'thid-1', description: { code }, whoRetries }
+      for (const run of middlewares)
+        await run({ message, connection: { id: 'conn-1' } }, async () => undefined)
+    }
+    return {
+      record,
+      exchange,
+      vtFlowApi,
+      logger,
+      emit,
+      credentialEvent,
+      report,
+      vtFlowReport,
+      indexer,
+      connections,
+    }
   }
 
   it('repairs once after a problem report on its request, and records the cause at the second one', async () => {
@@ -199,5 +239,161 @@ describe('applicant issuance repair', () => {
 
     expect(record.errorMessage).toBeUndefined()
     expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(3)
+  })
+
+  // [VSA-VTI-FLOW-OP-OVERRIDE-3]: the validator could not check the request of a VALIDATED HOLDER
+  describe('resend after vt-flow.internal-error', () => {
+    const validated = { state: VtFlowState.Validated, applicantParticipantId: '42' }
+
+    it('resends the request of a VALIDATED HOLDER flow 60 seconds after the report', async () => {
+      const { record, vtFlowApi, vtFlowReport, indexer, logger } = makeRepairAgent(validated)
+
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(59_999)
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(indexer.getParticipant).toHaveBeenCalledWith('42', { allowNotFound: true })
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledExactlyOnceWith({
+        vtFlowRecordId: record.id,
+        connectionId: 'conn-1',
+      })
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('resent in 60 s'))
+    })
+
+    it.each([
+      ['another code', validated, VtFlowErrorCode.InvalidClaims, WhoRetriesStatus.You],
+      ['who_retries none', validated, VtFlowErrorCode.InternalError, WhoRetriesStatus.None],
+      [
+        'a validator flow',
+        { ...validated, role: VtFlowRole.Validator },
+        VtFlowErrorCode.InternalError,
+        WhoRetriesStatus.You,
+      ],
+      [
+        'a flow in OR_SENT',
+        { ...validated, state: VtFlowState.OrSent },
+        VtFlowErrorCode.InternalError,
+        WhoRetriesStatus.You,
+      ],
+      [
+        'a VALIDATED flow of an ISSUER entry',
+        { ...validated, applicantParticipantRole: 2 },
+        VtFlowErrorCode.InternalError,
+        WhoRetriesStatus.You,
+      ],
+    ])('does not resend for %s', async (_label, flow, code, whoRetries) => {
+      const { vtFlowApi, vtFlowReport } = makeRepairAgent(flow)
+
+      await vtFlowReport(code, whoRetries)
+      await vi.advanceTimersByTimeAsync(900_000)
+
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+    })
+
+    it('keeps one timer per flow when two reports arrive', async () => {
+      const { vtFlowApi, vtFlowReport } = makeRepairAgent(validated)
+
+      await vtFlowReport()
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(900_000)
+
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('waits 1, 2 and 5 minutes, then 5 minutes, while the validator still cannot check the request', async () => {
+      const { record, vtFlowApi, vtFlowReport } = makeRepairAgent(validated)
+      vtFlowApi.resendOnboardingRequest.mockImplementation(async () => {
+        await vtFlowReport()
+        return record
+      })
+      await vtFlowReport()
+      const start = Date.now()
+
+      for (const [at, resends] of [
+        [59_999, 0],
+        [60_000, 1],
+        [179_999, 1],
+        [180_000, 2],
+        [479_999, 2],
+        [480_000, 3],
+        [779_999, 3],
+        [780_000, 4],
+      ]) {
+        await vi.advanceTimersByTimeAsync(start + at - Date.now())
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(resends)
+      }
+    })
+
+    it('stops when the flow leaves VALIDATED', async () => {
+      const { record, vtFlowApi, vtFlowReport, emit } = makeRepairAgent(validated)
+      await vtFlowReport()
+
+      record.state = VtFlowState.CredOffered
+      await emit(VtFlowEventTypes.VtFlowStateChanged, {
+        vtFlowRecordId: record.id,
+        state: VtFlowState.CredOffered,
+        previousState: VtFlowState.Validated,
+      })
+      await vi.advanceTimersByTimeAsync(900_000)
+
+      expect(vtFlowApi.findById).not.toHaveBeenCalled()
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['not active', { id: 42, effective_from: '2020-01-01T00:00:00Z', revoked: '2024-01-01T00:00:00Z' }],
+      ['not found', undefined],
+    ])('stops when the entry is %s', async (_label, entry) => {
+      const { vtFlowApi, vtFlowReport, indexer } = makeRepairAgent(validated)
+      indexer.getParticipant.mockResolvedValue(entry)
+
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(900_000)
+
+      expect(indexer.getParticipant).toHaveBeenCalledTimes(1)
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+    })
+
+    it('stops with a warning when the connection of the flow is not ready', async () => {
+      const { record, vtFlowApi, vtFlowReport, connections, logger } = makeRepairAgent(validated)
+      connections.findById.mockResolvedValue({ isReady: false })
+
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(900_000)
+
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      expect(connections.findById).toHaveBeenCalledTimes(1)
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(`flow ${record.id} lost its connection`),
+      )
+    })
+
+    it('tries again 2 minutes later when the resend fails', async () => {
+      const { vtFlowApi, vtFlowReport, logger } = makeRepairAgent(validated)
+      vtFlowApi.resendOnboardingRequest.mockRejectedValue(new Error('connection refused'))
+
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(120_000)
+
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(2)
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('connection refused'))
+    })
+
+    it('tries again 2 minutes later when the entry cannot be read', async () => {
+      const { vtFlowApi, vtFlowReport, indexer } = makeRepairAgent(validated)
+      const answer = await indexer.getParticipant()
+      indexer.getParticipant.mockRejectedValueOnce(new Error('indexer unreachable'))
+
+      await vtFlowReport()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      indexer.getParticipant.mockResolvedValue(answer)
+      await vi.advanceTimersByTimeAsync(120_000)
+
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+    })
   })
 })

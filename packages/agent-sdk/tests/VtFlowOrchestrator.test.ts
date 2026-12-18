@@ -604,7 +604,7 @@ describe('VtFlowOrchestrator.allowEcsIssuanceExemption', () => {
 
     agent.did = 'did:webvh:scid:agent.example'
     await expect(orchestrator.checkEcsIssuanceExemption(context)).resolves.toBe(false)
-    expect(indexer.getParticipant).toHaveBeenCalledWith(42)
+    expect(indexer.getParticipant).toHaveBeenCalledWith(42, { allowNotFound: true })
   })
 })
 

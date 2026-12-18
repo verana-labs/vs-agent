@@ -57,17 +57,24 @@ const ownIssuerParticipant = {
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 
+type Lookup = { allowNotFound?: boolean }
+
+// The indexer answers a 404 with undefined only under allowNotFound, as VeranaIndexerService does.
+function notFound(what: string, options?: Lookup): undefined {
+  if (options?.allowNotFound) return undefined
+  throw new Error(`Failed to fetch ${what}: Not Found`)
+}
+
 function makeIndexer(overrides: Record<string, unknown> = {}) {
   return {
-    getParticipant: vi.fn(async (id: string | number) => {
+    getParticipant: vi.fn(async (id: string | number, options?: Lookup) => {
       if (Number(id) === pendingParticipant.id) return pendingParticipant
       if (Number(id) === ownIssuerParticipant.id) return ownIssuerParticipant
-      throw new Error(`unknown participant ${id}`)
+      return notFound(`participant ${id}`, options)
     }),
-    getCredentialSchema: vi.fn(async (id: string | number) => {
+    getCredentialSchema: vi.fn(async (id: string | number, options?: Lookup) => {
       const schema = [orgSchema, serviceSchema, badgeSchema].find(s => s.id === Number(id))
-      if (!schema) throw new Error(`unknown schema ${id}`)
-      return schema
+      return schema ?? notFound(`schema ${id}`, options)
     }),
     getEcosystem: vi.fn().mockResolvedValue({ id: 1, did: ECOSYSTEM_DID, archived: null }),
     listParticipants: vi.fn().mockResolvedValue([]),
@@ -97,11 +104,15 @@ function onboarding(participantId = '42', participantSessionId?: string) {
   return { agentContext: {} as never, peerDid: PEER_DID, purpose: { participantId, participantSessionId } }
 }
 
-function indexerWith(participant: Record<string, unknown>) {
+function indexerWith(
+  participant: Record<string, unknown>,
+  validator: Record<string, unknown> | null = ownIssuerParticipant,
+) {
   return makeIndexer({
-    getParticipant: vi.fn(async (id: string | number) =>
-      Number(id) === participant.id ? participant : ownIssuerParticipant,
-    ),
+    getParticipant: vi.fn(async (id: string | number, options?: Lookup) => {
+      if (Number(id) === participant.id) return participant
+      return validator ?? notFound(`participant ${id}`, options)
+    }),
   })
 }
 
@@ -185,13 +196,40 @@ describe('allowEcsIssuanceExemption: onboarding request', () => {
     expect(indexer.getParticipant).not.toHaveBeenCalled()
   })
 
-  it('denies and logs when the indexer cannot be reached', async () => {
+  it.each([
+    ['participant entry', makeIndexer(), onboarding('99')],
+    [
+      'validator entry',
+      indexerWith({ ...pendingParticipant, validator_participant_id: 99 }, null),
+      onboarding(),
+    ],
+    ['schema', indexerWith({ ...pendingParticipant, schema_id: 99 }), onboarding()],
+    [
+      'ecosystem',
+      makeIndexer({
+        getEcosystem: vi.fn(async (id: number, options?: Lookup) => notFound(`ecosystem ${id}`, options)),
+      }),
+      onboarding(),
+    ],
+  ])('denies when the indexer does not find the %s', async (_label, indexer, context) => {
+    await expect(makeHook(indexer)(context)).resolves.toBe(false)
+  })
+
+  // vt-flow "Verifiable Service Identity Check": a read that fails is not a denial
+  it('lets a failed indexer read propagate', async () => {
     const indexer = makeIndexer({
       getParticipant: vi.fn().mockRejectedValue(new Error('indexer unreachable')),
     })
 
-    await expect(makeHook(indexer)(onboarding())).resolves.toBe(false)
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('indexer unreachable'))
+    await expect(makeHook(indexer)(onboarding())).rejects.toThrow('indexer unreachable')
+  })
+
+  it('lets a failed schema read propagate', async () => {
+    const indexer = makeIndexer({
+      getCredentialSchema: vi.fn().mockRejectedValue(new Error('Failed to fetch schema 4: Bad Gateway')),
+    })
+
+    await expect(makeHook(indexer)(onboarding())).rejects.toThrow('Bad Gateway')
   })
 })
 
@@ -275,12 +313,11 @@ describe('allowEcsIssuanceExemption: validated applicant that reconnects', () =>
     await expect(hook(reattach)).resolves.toBe(true)
   })
 
-  it('denies and logs when the flow lookup fails', async () => {
+  it('lets a failed flow lookup propagate', async () => {
     const findFlows = vi.fn().mockRejectedValue(new Error('storage unavailable'))
     const hook = makeHook(indexerWith(validatedParticipant), undefined, undefined, findFlows)
 
-    await expect(hook(reattach)).resolves.toBe(false)
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('storage unavailable'))
+    await expect(hook(reattach)).rejects.toThrow('storage unavailable')
   })
 })
 

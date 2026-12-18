@@ -1285,7 +1285,7 @@ export class VtFlowService {
     try {
       await this.checkIsVerifiableService(agentContext, connection, purpose)
     } catch (error) {
-      if (!(error instanceof VtFlowError)) throw error
+      if (!(error instanceof VtFlowError) || error.code === VtFlowErrorCode.InternalError) throw error
       // the check above awaits, and a chain notification can move the flow meanwhile
       const latest = isNew ? record : await this.repository.getById(agentContext, record.id)
       if (
@@ -1397,7 +1397,12 @@ export class VtFlowService {
       this.logger.warn(
         `[vt-flow] VS-CONN-VS exemption check failed for peer '${peerDid}': ${(error as Error).message}`,
       )
-      return false
+      // Per spec Verifiable Service Identity Check, a check that cannot complete is not a check failure.
+      throw new VtFlowError(
+        VtFlowErrorCode.InternalError,
+        `vt-flow.internal-error: VS-CONN-VS exemption check for peer '${peerDid}' could not complete`,
+        WhoRetriesStatus.You,
+      )
     }
   }
 }
