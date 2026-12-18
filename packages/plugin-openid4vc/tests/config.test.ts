@@ -171,6 +171,16 @@ describe('parseOpenId4VcConfiguration', () => {
     )
   })
 
+  it.each([true, false])('accepts issuer.dpopRequired %s', dpopRequired => {
+    expect(() => parseOpenId4VcConfiguration({ issuer: { dpopRequired } })).not.toThrow()
+  })
+
+  it.each(['false', 0, null])('rejects issuer.dpopRequired %j', dpopRequired => {
+    expect(() => parseOpenId4VcConfiguration({ issuer: { dpopRequired } })).toThrow(
+      'issuer.dpopRequired must be a boolean',
+    )
+  })
+
   it('names the offending field without echoing private material', () => {
     const privateValue = 'private-jwk-secret-value'
     const certificateValue = 'private-certificate-value'
