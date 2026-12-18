@@ -1763,13 +1763,14 @@ function makeGatedService(config: Record<string, unknown>) {
     update: vi.fn(),
   }
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+  const eventEmitter = { emit: vi.fn() }
   const service = new VtFlowService(
     repository as never,
-    { emit: vi.fn() } as never,
+    eventEmitter as never,
     logger as never,
     config as never,
   )
-  return { service, repository, logger }
+  return { service, repository, logger, eventEmitter }
 }
 
 const readyConnection = { id: 'conn-new', theirDid: 'did:web:agent-peer', previousTheirDids: [] }
@@ -1843,18 +1844,62 @@ describe('VtFlowService VS-CONN-VS gate', () => {
     ).rejects.toThrow(/did not resolve/)
   })
 
-  it('swallows an exemption failure and rejects the peer', async () => {
-    const { service, logger } = makeGatedService({
-      assertVerifiableService: async () => false,
-      checkEcsIssuanceExemption: async () => {
-        throw new Error('indexer unreachable')
-      },
-    })
+  // spec Verifiable Service Identity Check: a check that cannot complete is not a check failure
+  const unreachableExemption = {
+    assertVerifiableService: async () => false,
+    checkEcsIssuanceExemption: async () => {
+      throw new Error('indexer unreachable')
+    },
+  }
+
+  it('answers vt-flow.internal-error for the applicant to retry when the exemption cannot complete', async () => {
+    const { service, logger } = makeGatedService(unreachableExemption)
 
     await expect(
       service.checkIsVerifiableService({} as never, readyConnection as never, { participantId: '42' }),
-    ).rejects.toThrow(/not-a-verifiable-service/)
+    ).rejects.toMatchObject({ code: VtFlowErrorCode.InternalError, whoRetries: WhoRetriesStatus.You })
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('indexer unreachable'))
+  })
+
+  it.each([
+    ['onboarding-request', OnboardingRequestHandler, makeMessageContext],
+    ['issuance-request', IssuanceRequestHandler, makeIssuanceContext],
+  ])('answers an %s whose exemption cannot complete with a retryable report and stores no flow', async (_label, Handler, makeContext) => {
+    const { service, repository, eventEmitter } = makeGatedService(unreachableExemption)
+    const context = makeContext({})
+
+    const report = sentReport(await new Handler(service).handle(context as never))
+
+    expect(report).toMatchObject({
+      description: { code: VtFlowErrorCode.InternalError },
+      who_retries: 'you',
+      impact: 'thread',
+    })
+    expect(report['~thread']).toEqual({ thid: context.message.threadId })
+    expect(repository.save).not.toHaveBeenCalled()
+    expect(repository.update).not.toHaveBeenCalled()
+    expect(eventEmitter.emit).not.toHaveBeenCalled()
+  })
+
+  it('leaves the VALIDATED flow of a reconnecting applicant as it is when the exemption cannot complete', async () => {
+    const own = makeRecord({ role: VtFlowRole.Validator, state: VtFlowState.Validated })
+    const { service, repository, eventEmitter, agentContext } = makeService(
+      own,
+      { id: 'conn-old', theirDid: 'did:web:agent-peer' },
+      unreachableExemption,
+    )
+
+    const report = sentReport(
+      await new OnboardingRequestHandler(service).handle(makeMessageContext(agentContext) as never),
+    )
+
+    expect(report).toMatchObject({ description: { code: VtFlowErrorCode.InternalError }, who_retries: 'you' })
+    expect(own.state).toBe(VtFlowState.Validated)
+    expect(own.errorMessage).toBeUndefined()
+    expect(own.messages ?? []).toEqual([])
+    expect(repository.update).not.toHaveBeenCalled()
+    expect(repository.save).not.toHaveBeenCalled()
+    expect(eventEmitter.emit).not.toHaveBeenCalled()
   })
 
   it.each([
