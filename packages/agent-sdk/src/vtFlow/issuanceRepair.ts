@@ -8,18 +8,23 @@ import {
   DidCommProblemReportMessage,
   DidCommProblemReportV2Message,
   MessageSendingError,
+  WhoRetriesStatus,
   type DidCommCredentialStateChangedEvent,
   type DidCommMessage,
 } from '@credo-ts/didcomm'
 import {
   VtFlowApi,
+  VtFlowErrorCode,
   VtFlowEventTypes,
   VtFlowRole,
   VtFlowService,
   VtFlowState,
   VtFlowVariant,
   type VtFlowStateChangedEvent,
+  isVtFlowRenewable,
 } from '@verana-labs/credo-ts-didcomm-vt-flow'
+
+import { isActiveParticipant } from '../blockchain/AuthorizationService'
 
 const UNANSWERED_REPAIRS_MS = [10_000, 25_000, 45_000]
 const UNDELIVERABLE_REPAIRS_MS = [60_000, 120_000, 300_000]
@@ -74,6 +79,26 @@ export function watchIssuanceRepair(agent: VsAgent, logger: BaseLogger): void {
 
   agent.events.on<VtFlowStateChangedEvent>(VtFlowEventTypes.VtFlowStateChanged, ({ payload }) => {
     if (payload.state !== VtFlowState.CredOffered) stop(payload.vtFlowRecordId)
+    if (payload.state !== VtFlowState.Validated) stopResend(payload.vtFlowRecordId)
+  })
+
+  // [VSA-VTI-FLOW-OP-OVERRIDE-3]: the validator could not check the request and asks for it again.
+  agent.didcomm.registerMessageHandlerMiddleware(async (messageContext, next) => {
+    await next()
+    const report = messageContext.message as DidCommMessage & {
+      description?: { code?: string }
+      whoRetries?: WhoRetriesStatus
+    }
+    if (report.description?.code !== VtFlowErrorCode.InternalError) return
+    if (report.whoRetries !== WhoRetriesStatus.You) return
+    try {
+      const record = await agent.dependencyManager.resolve(VtFlowApi).findByThreadId(report.threadId)
+      if (record?.role !== VtFlowRole.Applicant || record.variant !== VtFlowVariant.OnboardingProcess) return
+      if (record.state === VtFlowState.Validated && !isVtFlowRenewable(record))
+        armResend(agent, logger, record.id, 'the validator could not check the request')
+    } catch (error) {
+      logger.error(`[vt-flow] cannot read the problem report ${report.id}: ${(error as Error).message}`)
+    }
   })
 
   // Credo sends this report when it cannot read a message. No protocol handler reads it.
@@ -202,6 +227,45 @@ async function notice(agent: VsAgent, logger: BaseLogger, recordId: string, repa
       : 'the validator did not answer the credential request')
   logger.error(`[vt-flow] the issuance of flow ${recordId} is not repaired: ${cause}`)
   await setCause(agent, recordId, cause)
+}
+
+// One timer per flow. The delay grows to the last step of UNDELIVERABLE_REPAIRS_MS and stays there.
+const resends = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>()
+
+function armResend(agent: VsAgent, logger: BaseLogger, recordId: string, cause: string): void {
+  const resend = resends.get(recordId) ?? { attempts: 0 }
+  if (resend.timer) return
+  const delay = UNDELIVERABLE_REPAIRS_MS[Math.min(resend.attempts++, UNDELIVERABLE_REPAIRS_MS.length - 1)]
+  logger.warn(`[vt-flow] the request of flow ${recordId} is resent in ${delay / 1000} s: ${cause}`)
+  resend.timer = setTimeout(() => {
+    resend.timer = undefined
+    void resendValidated(agent, logger, recordId)
+  }, delay)
+  resend.timer.unref?.()
+  resends.set(recordId, resend)
+}
+
+function stopResend(recordId: string): void {
+  clearTimeout(resends.get(recordId)?.timer)
+  resends.delete(recordId)
+}
+
+async function resendValidated(agent: VsAgent, logger: BaseLogger, recordId: string): Promise<void> {
+  const api = agent.dependencyManager.resolve(VtFlowApi)
+  try {
+    const record = await api.findById(recordId)
+    if (record?.state !== VtFlowState.Validated || !record.applicantParticipantId) return stopResend(recordId)
+    const entry = await agent.indexer.getParticipant(record.applicantParticipantId, { allowNotFound: true })
+    if (!entry || !isActiveParticipant(entry)) return stopResend(recordId)
+    const connection = await agent.didcomm.connections.findById(record.connectionId)
+    if (!connection?.isReady) {
+      logger.warn(`[vt-flow] flow ${recordId} lost its connection: start its onboarding process again`)
+      return stopResend(recordId)
+    }
+    await api.resendOnboardingRequest({ vtFlowRecordId: record.id, connectionId: record.connectionId })
+  } catch (error) {
+    armResend(agent, logger, recordId, (error as Error).message)
+  }
 }
 
 function setCause(agent: VsAgent, recordId: string, cause: string | undefined): Promise<void> {

@@ -79,7 +79,7 @@ export interface VtFlowEcsIssuanceExemptionContext extends VtFlowAssertVerifiabl
   purpose: VtFlowRequestPurpose
 }
 
-/** VS-CONN-VS exemption: a Validator MAY accept a peer that is not yet a Verifiable Service when the purpose of the request is the issuance of an ECS Organization, Persona or Service credential. Consulted only on the Validator side, only after `assertVerifiableService` rejected the peer; return `true` to let the flow proceed. */
+/** VS-CONN-VS exemption: a Validator MAY accept a peer that is not yet a Verifiable Service when the purpose of the request is the issuance of an ECS Organization, Persona or Service credential. Consulted only on the Validator side, only after `assertVerifiableService` rejected the peer; return `true` to let the flow proceed. Throw when the check cannot complete: the module then answers `vt-flow.internal-error` with `who_retries` `you` and leaves the flow as it is. */
 export type VtFlowEcsIssuanceExemptionHook = (ctx: VtFlowEcsIssuanceExemptionContext) => Promise<boolean>
 
 export interface VtFlowCheckParticipantIdContext {
