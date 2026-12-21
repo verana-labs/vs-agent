@@ -79,7 +79,7 @@ export function watchIssuanceRepair(agent: VsAgent, logger: BaseLogger): void {
 
   agent.events.on<VtFlowStateChangedEvent>(VtFlowEventTypes.VtFlowStateChanged, ({ payload }) => {
     if (payload.state !== VtFlowState.CredOffered) stop(payload.vtFlowRecordId)
-    if (payload.state !== VtFlowState.Validated) stopResend(payload.vtFlowRecordId)
+    if (resends.get(payload.vtFlowRecordId)?.state !== payload.state) stopResend(payload.vtFlowRecordId)
   })
 
   // [VSA-VTI-FLOW-OP-OVERRIDE-3]: the validator could not check the request and asks for it again.
@@ -94,8 +94,11 @@ export function watchIssuanceRepair(agent: VsAgent, logger: BaseLogger): void {
     try {
       const record = await agent.dependencyManager.resolve(VtFlowApi).findByThreadId(report.threadId)
       if (record?.role !== VtFlowRole.Applicant || record.variant !== VtFlowVariant.OnboardingProcess) return
-      if (record.state === VtFlowState.Validated && !isVtFlowRenewable(record))
-        armResend(agent, logger, record.id, 'the validator could not check the request')
+      if (
+        record.state === VtFlowState.OrSent ||
+        (record.state === VtFlowState.Validated && !isVtFlowRenewable(record))
+      )
+        armResend(agent, logger, record.id, record.state, 'the validator could not check the request')
     } catch (error) {
       logger.error(`[vt-flow] cannot read the problem report ${report.id}: ${(error as Error).message}`)
     }
@@ -230,16 +233,25 @@ async function notice(agent: VsAgent, logger: BaseLogger, recordId: string, repa
 }
 
 // One timer per flow. The delay grows to the last step of UNDELIVERABLE_REPAIRS_MS and stays there.
-const resends = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>()
+const resends = new Map<
+  string,
+  { state: VtFlowState; attempts: number; timer?: ReturnType<typeof setTimeout> }
+>()
 
-function armResend(agent: VsAgent, logger: BaseLogger, recordId: string, cause: string): void {
-  const resend = resends.get(recordId) ?? { attempts: 0 }
+function armResend(
+  agent: VsAgent,
+  logger: BaseLogger,
+  recordId: string,
+  state: VtFlowState,
+  cause: string,
+): void {
+  const resend = resends.get(recordId) ?? { state, attempts: 0 }
   if (resend.timer) return
   const delay = UNDELIVERABLE_REPAIRS_MS[Math.min(resend.attempts++, UNDELIVERABLE_REPAIRS_MS.length - 1)]
   logger.warn(`[vt-flow] the request of flow ${recordId} is resent in ${delay / 1000} s: ${cause}`)
   resend.timer = setTimeout(() => {
     resend.timer = undefined
-    void resendValidated(agent, logger, recordId)
+    void resendRequest(agent, logger, recordId, resend.state)
   }, delay)
   resend.timer.unref?.()
   resends.set(recordId, resend)
@@ -250,13 +262,23 @@ function stopResend(recordId: string): void {
   resends.delete(recordId)
 }
 
-async function resendValidated(agent: VsAgent, logger: BaseLogger, recordId: string): Promise<void> {
+async function resendRequest(
+  agent: VsAgent,
+  logger: BaseLogger,
+  recordId: string,
+  state: VtFlowState,
+): Promise<void> {
   const api = agent.dependencyManager.resolve(VtFlowApi)
   try {
     const record = await api.findById(recordId)
-    if (record?.state !== VtFlowState.Validated || !record.applicantParticipantId) return stopResend(recordId)
+    if (record?.state !== state || !record.applicantParticipantId) return stopResend(recordId)
     const entry = await agent.indexer.getParticipant(record.applicantParticipantId, { allowNotFound: true })
-    if (!entry || !isActiveParticipant(entry)) return stopResend(recordId)
+    // A pending entry has no effective_from until its first validation.
+    const current =
+      state === VtFlowState.Validated
+        ? entry && isActiveParticipant(entry)
+        : entry?.op_state === 'PENDING' && !entry.revoked && !entry.slashed
+    if (!current) return stopResend(recordId)
     const connection = await agent.didcomm.connections.findById(record.connectionId)
     if (!connection?.isReady) {
       logger.warn(`[vt-flow] flow ${recordId} lost its connection: start its onboarding process again`)
@@ -264,7 +286,7 @@ async function resendValidated(agent: VsAgent, logger: BaseLogger, recordId: str
     }
     await api.resendOnboardingRequest({ vtFlowRecordId: record.id, connectionId: record.connectionId })
   } catch (error) {
-    armResend(agent, logger, recordId, (error as Error).message)
+    armResend(agent, logger, recordId, state, (error as Error).message)
   }
 }
 

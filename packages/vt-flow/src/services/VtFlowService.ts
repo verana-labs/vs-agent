@@ -1339,7 +1339,7 @@ export class VtFlowService {
     return buildVtFlowProblemReport(options)
   }
 
-  /** Spec Verifiable Service Identity Check: invokes the caller-provided VS-CONN-VS hook. Throws `vt-flow.not-a-verifiable-service` when the peer fails the check. When no hook is configured, logs a warning and permits. A `purpose` is passed on the Validator side only, and lets a rejected peer through the ECS issuance exemption. */
+  /** Spec Verifiable Service Identity Check: invokes the caller-provided VS-CONN-VS hook. Throws `vt-flow.not-a-verifiable-service` when the peer fails the check, and `vt-flow.internal-error` when the check cannot complete. When no hook is configured, logs a warning and permits. A `purpose` is passed on the Validator side only, and lets a rejected peer through the ECS issuance exemption. */
   public async checkIsVerifiableService(
     agentContext: AgentContext,
     connection: DidCommConnectionRecord,
@@ -1359,6 +1359,7 @@ export class VtFlowService {
     }
     let permitted = false
     let failure: string | undefined
+    let unavailable = false
     try {
       permitted = await hook({
         agentContext,
@@ -1367,6 +1368,7 @@ export class VtFlowService {
       })
     } catch (error) {
       failure = (error as Error).message
+      unavailable = error instanceof VtFlowError && error.code === VtFlowErrorCode.InternalError
     }
     if (permitted) return
 
@@ -1375,6 +1377,14 @@ export class VtFlowService {
         `[vt-flow] peer '${peerDid}' is not (yet) a Verifiable Service, but the request qualifies for the VS-CONN-VS ECS issuance exemption`,
       )
       return
+    }
+
+    if (unavailable) {
+      throw new VtFlowError(
+        VtFlowErrorCode.InternalError,
+        `vt-flow.internal-error: VS-CONN-VS check for peer '${peerDid}' could not complete (${failure})`,
+        WhoRetriesStatus.You,
+      )
     }
 
     throw new VtFlowError(
