@@ -271,12 +271,6 @@ describe('applicant issuance repair', () => {
         WhoRetriesStatus.You,
       ],
       [
-        'a flow in OR_SENT',
-        { ...validated, state: VtFlowState.OrSent },
-        VtFlowErrorCode.InternalError,
-        WhoRetriesStatus.You,
-      ],
-      [
         'a VALIDATED flow of an ISSUER entry',
         { ...validated, applicantParticipantRole: 2 },
         VtFlowErrorCode.InternalError,
@@ -394,6 +388,97 @@ describe('applicant issuance repair', () => {
       await vi.advanceTimersByTimeAsync(120_000)
 
       expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+    })
+
+    // vt-flow "Verifiable Service Identity Check": the applicant sends its first request again
+    describe('in OR_SENT', () => {
+      const orSent = { state: VtFlowState.OrSent, applicantParticipantId: '42' }
+      // a first onboarding has no effective_from until the validator validates it
+      const pending = { id: 42, op_state: 'PENDING', effective_from: null, revoked: null, slashed: null }
+
+      it('resends the request 60 seconds after the report while the entry is PENDING', async () => {
+        const { record, vtFlowApi, vtFlowReport, indexer } = makeRepairAgent(orSent)
+        indexer.getParticipant.mockResolvedValue(pending)
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(59_999)
+        expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledExactlyOnceWith({
+          vtFlowRecordId: record.id,
+          connectionId: 'conn-1',
+        })
+      })
+
+      it('waits 1, 2 and 5 minutes, then 5 minutes, while the validator still cannot check the request', async () => {
+        const { record, vtFlowApi, vtFlowReport, indexer } = makeRepairAgent(orSent)
+        indexer.getParticipant.mockResolvedValue(pending)
+        vtFlowApi.resendOnboardingRequest.mockImplementation(async () => {
+          await vtFlowReport()
+          return record
+        })
+        await vtFlowReport()
+        const start = Date.now()
+
+        for (const [at, resends] of [
+          [60_000, 1],
+          [179_999, 1],
+          [180_000, 2],
+          [480_000, 3],
+          [780_000, 4],
+        ]) {
+          await vi.advanceTimersByTimeAsync(start + at - Date.now())
+          expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(resends)
+        }
+      })
+
+      it.each([
+        ['revoked', { ...pending, revoked: '2024-01-01T00:00:00Z' }],
+        ['slashed', { ...pending, slashed: '2024-01-01T00:00:00Z' }],
+        ['no longer PENDING', { ...pending, op_state: 'VALIDATED' }],
+        ['not found', undefined],
+      ])('stops when the entry is %s', async (_label, entry) => {
+        const { vtFlowApi, vtFlowReport, indexer } = makeRepairAgent(orSent)
+        indexer.getParticipant.mockResolvedValue(entry)
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(900_000)
+
+        expect(indexer.getParticipant).toHaveBeenCalledTimes(1)
+        expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      })
+
+      it('keeps the resend through an event that leaves the flow in OR_SENT', async () => {
+        const { record, vtFlowApi, vtFlowReport, emit, indexer } = makeRepairAgent(orSent)
+        indexer.getParticipant.mockResolvedValue(pending)
+        await vtFlowReport()
+
+        await emit(VtFlowEventTypes.VtFlowStateChanged, {
+          vtFlowRecordId: record.id,
+          state: VtFlowState.OrSent,
+          previousState: VtFlowState.OrSent,
+        })
+        await vi.advanceTimersByTimeAsync(60_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+      })
+
+      it('stops when the flow leaves OR_SENT', async () => {
+        const { record, vtFlowApi, vtFlowReport, emit } = makeRepairAgent(orSent)
+        await vtFlowReport()
+
+        record.state = VtFlowState.Validating
+        await emit(VtFlowEventTypes.VtFlowStateChanged, {
+          vtFlowRecordId: record.id,
+          state: VtFlowState.Validating,
+          previousState: VtFlowState.OrSent,
+        })
+        await vi.advanceTimersByTimeAsync(900_000)
+
+        expect(vtFlowApi.findById).not.toHaveBeenCalled()
+        expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      })
     })
   })
 })

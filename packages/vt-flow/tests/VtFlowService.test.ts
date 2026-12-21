@@ -22,7 +22,7 @@ import {
   VtFlowTxStatus,
   VtFlowVariant,
 } from '../src'
-import { VtFlowErrorCode } from '../src/errors'
+import { VtFlowError, VtFlowErrorCode } from '../src/errors'
 import { IssuanceRequestHandler, OnboardingRequestHandler } from '../src/handlers'
 import {
   IssuanceRequestMessage,
@@ -1900,6 +1900,100 @@ describe('VtFlowService VS-CONN-VS gate', () => {
     expect(repository.update).not.toHaveBeenCalled()
     expect(repository.save).not.toHaveBeenCalled()
     expect(eventEmitter.emit).not.toHaveBeenCalled()
+  })
+
+  const unavailableResolution = {
+    assertVerifiableService: async () => {
+      throw new VtFlowError(VtFlowErrorCode.InternalError, 'registry answered 503')
+    },
+    checkEcsIssuanceExemption: async () => false,
+  }
+
+  it.each([
+    ['onboarding-request', OnboardingRequestHandler, makeMessageContext],
+    ['issuance-request', IssuanceRequestHandler, makeIssuanceContext],
+  ])('answers an %s whose resolution does not answer with a retryable report and stores no flow', async (_label, Handler, makeContext) => {
+    const { service, repository, eventEmitter } = makeGatedService(unavailableResolution)
+
+    const report = sentReport(await new Handler(service).handle(makeContext({}) as never))
+
+    expect(report).toMatchObject({ description: { code: VtFlowErrorCode.InternalError }, who_retries: 'you' })
+    expect(repository.save).not.toHaveBeenCalled()
+    expect(repository.update).not.toHaveBeenCalled()
+    expect(eventEmitter.emit).not.toHaveBeenCalled()
+  })
+
+  it('leaves a running flow as it is when the resolution of its peer does not answer', async () => {
+    const own = makeRecord({ role: VtFlowRole.Validator, state: VtFlowState.Validating })
+    const { service, repository, agentContext } = makeService(
+      own,
+      { id: 'conn-old', theirDid: 'did:web:agent-peer' },
+      unavailableResolution,
+    )
+
+    const report = sentReport(
+      await new OnboardingRequestHandler(service).handle(makeMessageContext(agentContext) as never),
+    )
+
+    expect(report).toMatchObject({ description: { code: VtFlowErrorCode.InternalError }, who_retries: 'you' })
+    expect(own.state).toBe(VtFlowState.Validating)
+    expect(own.errorMessage).toBeUndefined()
+    expect(repository.update).not.toHaveBeenCalled()
+  })
+
+  it('ends the flow in ERROR when a hook throws a plain error', async () => {
+    const own = makeRecord({ role: VtFlowRole.Validator, state: VtFlowState.Validating })
+    const { service, agentContext } = makeService(
+      own,
+      { id: 'conn-old', theirDid: 'did:web:agent-peer' },
+      {
+        assertVerifiableService: async () => {
+          throw new Error('registry answered 503')
+        },
+      },
+    )
+
+    const report = sentReport(
+      await new OnboardingRequestHandler(service).handle(makeMessageContext(agentContext) as never),
+    )
+
+    expect(report).toMatchObject({
+      description: { code: VtFlowErrorCode.NotAVerifiableService },
+      who_retries: 'none',
+    })
+    expect(own.state).toBe(VtFlowState.Error)
+  })
+
+  it('admits an exempt peer whose resolution does not answer', async () => {
+    const { service } = makeGatedService({
+      ...unavailableResolution,
+      checkEcsIssuanceExemption: async () => true,
+    })
+
+    await expect(
+      service.checkIsVerifiableService({} as never, readyConnection as never, { participantId: '42' }),
+    ).resolves.toBeUndefined()
+  })
+
+  it('sends no onboarding request when the applicant cannot resolve its validator', async () => {
+    const { service, repository } = makeGatedService(unavailableResolution)
+    const sendMessage = vi.fn()
+    const config = new VtFlowModuleConfig({})
+    const api = new VtFlowApi(
+      service,
+      { sendMessage } as never,
+      { getById: async () => ({ ...readyConnection, assertReady: () => undefined }) } as never,
+      {} as never,
+      config,
+      {} as never,
+      {} as never,
+    )
+
+    await expect(
+      api.sendOnboardingRequest({ connectionId: readyConnection.id } as never),
+    ).rejects.toMatchObject({ code: VtFlowErrorCode.InternalError, whoRetries: WhoRetriesStatus.You })
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(repository.save).not.toHaveBeenCalled()
   })
 
   it.each([

@@ -1,6 +1,7 @@
+import { VtFlowError, VtFlowErrorCode } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { assertVerifiableService } from '../src/vtFlow/assertVerifiableService'
+import { TrustErrorCode, assertVerifiableService } from '../src/vtFlow/assertVerifiableService'
 
 const resolveDID = vi.fn()
 
@@ -80,6 +81,31 @@ describe('assertVerifiableService: VS-CONN-VS trust resolution', () => {
 
     await expect(check()).resolves.toBe(false)
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('registry unreachable'))
+  })
+
+  it('throws an internal error when the resolution does not answer', async () => {
+    resolveDID.mockResolvedValue({
+      verified: false,
+      outcome: 'invalid',
+      metadata: { errorCode: TrustErrorCode.UNAVAILABLE, errorMessage: 'registry answered 503' },
+    })
+
+    const error = await check().catch(caught => caught)
+
+    expect(error).toBeInstanceOf(VtFlowError)
+    expect(error.code).toBe(VtFlowErrorCode.InternalError)
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('did not answer: registry answered 503'))
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('rejected'))
+  })
+
+  it.each([
+    TrustErrorCode.NOT_FOUND,
+    TrustErrorCode.INVALID_REQUEST,
+  ])('refuses a peer whose resolution failed with %s', async errorCode => {
+    resolveDID.mockResolvedValue({ verified: false, outcome: 'invalid', metadata: { errorCode } })
+
+    await expect(check()).resolves.toBe(false)
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('rejected'))
   })
 })
 
