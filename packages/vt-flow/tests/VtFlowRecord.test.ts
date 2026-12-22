@@ -1,7 +1,7 @@
 import { CredoError, utils } from '@credo-ts/core'
 import { describe, expect, it } from 'vitest'
 
-import { VtFlowRole, VtFlowState, VtFlowVariant } from '../src'
+import { VtFlowMessageType, VtFlowRole, VtFlowState, VtFlowVariant, isVtFlowAwaitingResend } from '../src'
 import { VtFlowRecord } from '../src/repository'
 
 function makeRecord(overrides: Partial<ConstructorParameters<typeof VtFlowRecord>[0]> = {}) {
@@ -147,5 +147,33 @@ describe('VtFlowRecord', () => {
       const record = makeRecord({ variant: VtFlowVariant.OnboardingProcess })
       expect(() => record.assertVariant(VtFlowVariant.DirectIssuance)).toThrow(CredoError)
     })
+  })
+})
+
+describe('isVtFlowAwaitingResend', () => {
+  const at = new Date().toISOString()
+  const refused = {
+    state: VtFlowState.Validated,
+    applicantParticipantRole: 6,
+    messages: [{ type: VtFlowMessageType.ProblemReport, at }],
+  }
+
+  it('holds for a validated HOLDER flow whose last request the validator refused', () => {
+    expect(isVtFlowAwaitingResend(makeRecord(refused))).toBe(true)
+  })
+
+  it.each([
+    ['a validator flow', { role: VtFlowRole.Validator }],
+    ['a Direct Issuance flow', { variant: VtFlowVariant.DirectIssuance }],
+    ['a flow out of VALIDATED', { state: VtFlowState.OrSent }],
+    ['a renewable flow of an ISSUER entry', { applicantParticipantRole: 2 }],
+    ['a flow with a credential exchange', { credentialExchangeRecordId: 'cx-1' }],
+    [
+      'a flow whose last message is not a problem-report',
+      { messages: [...refused.messages, { type: VtFlowMessageType.Validating, at }] },
+    ],
+    ['a flow with no message', { messages: undefined }],
+  ])('does not hold for %s', (_label, overrides) => {
+    expect(isVtFlowAwaitingResend(makeRecord({ ...refused, ...overrides }))).toBe(false)
   })
 })

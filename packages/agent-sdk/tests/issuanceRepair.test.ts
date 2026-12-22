@@ -5,6 +5,7 @@ import {
   WhoRetriesStatus,
 } from '@credo-ts/didcomm'
 import {
+  VtFlowError,
   VtFlowErrorCode,
   VtFlowEventTypes,
   VtFlowRole,
@@ -54,6 +55,7 @@ describe('applicant issuance repair', () => {
       findById: vi.fn(async () => record),
       resendOnboardingRequest: vi.fn(async () => record),
       resendIssuanceRequest: vi.fn(async () => record),
+      rejectRequest: vi.fn(async () => record),
     }
     const vtFlowService = {
       setErrorMessage: vi.fn(async (_context: unknown, _id: string, cause?: string) => {
@@ -388,6 +390,127 @@ describe('applicant issuance repair', () => {
       await vi.advanceTimersByTimeAsync(120_000)
 
       expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+    })
+
+    describe('limit', () => {
+      const stopped = (logger: { warn: ReturnType<typeof vi.fn> }) =>
+        logger.warn.mock.calls.filter(([text]) => String(text).includes('stopped after 6 attempts'))
+
+      it('stops after 6 resends and warns once, without ending the flow', async () => {
+        const { record, vtFlowApi, vtFlowReport, logger } = makeRepairAgent(validated)
+        vtFlowApi.resendOnboardingRequest.mockImplementation(async () => {
+          await vtFlowReport()
+          return record
+        })
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(3_600_000)
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(3_600_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(6)
+        expect(stopped(logger)).toEqual([
+          [expect.stringContaining('A restart of the agent sends the request again')],
+        ])
+        expect(vtFlowApi.rejectRequest).not.toHaveBeenCalled()
+        expect(record.state).toBe(VtFlowState.Validated)
+      })
+
+      it('starts a new count when the flow leaves its state and comes back', async () => {
+        const { record, vtFlowApi, vtFlowReport, emit } = makeRepairAgent(validated)
+        vtFlowApi.resendOnboardingRequest.mockImplementation(async () => {
+          await vtFlowReport()
+          return record
+        })
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(3_600_000)
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(6)
+
+        await emit(VtFlowEventTypes.VtFlowStateChanged, {
+          vtFlowRecordId: record.id,
+          state: VtFlowState.CredOffered,
+          previousState: VtFlowState.Validated,
+        })
+        vtFlowApi.resendOnboardingRequest.mockResolvedValue(record)
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(60_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(7)
+      })
+
+      it.each([
+        [
+          'an unreachable validator',
+          new MessageSendingError('connection refused', {
+            outboundMessageContext: {} as never,
+            reason: {} as never,
+          }),
+        ],
+        [
+          'a check that cannot complete',
+          new VtFlowError(VtFlowErrorCode.InternalError, 'registry answered 503'),
+        ],
+      ])('tries again after %s', async (_label, error) => {
+        const { vtFlowApi, vtFlowReport } = makeRepairAgent(validated)
+        vtFlowApi.resendOnboardingRequest.mockRejectedValue(error)
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(180_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    describe('denial of the validator', () => {
+      const denial = new VtFlowError(VtFlowErrorCode.NotAVerifiableService, 'peer failed VS-CONN-VS check')
+      const pending = { id: 42, op_state: 'PENDING', revoked: null, slashed: null }
+
+      it('ends a flow in OR_SENT with not-a-verifiable-service and stops', async () => {
+        const { record, vtFlowApi, vtFlowReport, indexer } = makeRepairAgent({
+          state: VtFlowState.OrSent,
+          applicantParticipantId: '42',
+        })
+        indexer.getParticipant.mockResolvedValue(pending)
+        vtFlowApi.resendOnboardingRequest.mockRejectedValue(denial)
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(900_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+        expect(vtFlowApi.rejectRequest).toHaveBeenCalledExactlyOnceWith({
+          vtFlowRecordId: record.id,
+          code: VtFlowErrorCode.NotAVerifiableService,
+        })
+      })
+
+      it('stops a VALIDATED flow without ending it', async () => {
+        const { vtFlowApi, vtFlowReport } = makeRepairAgent(validated)
+        vtFlowApi.resendOnboardingRequest.mockRejectedValue(denial)
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(900_000)
+
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+        expect(vtFlowApi.rejectRequest).not.toHaveBeenCalled()
+      })
+
+      it('logs a termination that fails', async () => {
+        const { record, vtFlowApi, vtFlowReport, indexer, logger } = makeRepairAgent({
+          state: VtFlowState.OrSent,
+          applicantParticipantId: '42',
+        })
+        indexer.getParticipant.mockResolvedValue(pending)
+        vtFlowApi.resendOnboardingRequest.mockRejectedValue(denial)
+        vtFlowApi.rejectRequest.mockRejectedValue(new Error('connection closed'))
+
+        await vtFlowReport()
+        await vi.advanceTimersByTimeAsync(900_000)
+
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.stringContaining(`cannot terminate flow ${record.id}: connection closed`),
+        )
+        expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledTimes(1)
+      })
     })
 
     // vt-flow "Verifiable Service Identity Check": the applicant sends its first request again

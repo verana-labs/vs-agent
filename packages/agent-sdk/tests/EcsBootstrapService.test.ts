@@ -2,7 +2,13 @@ import type { VsAgent } from '../src/agent/VsAgent'
 import type { VeranaIndexerService } from '../src/blockchain'
 
 import { DidCommCredentialState } from '@credo-ts/didcomm'
-import { VtFlowModuleConfig, VtFlowRole, VtFlowState } from '@verana-labs/credo-ts-didcomm-vt-flow'
+import {
+  VtFlowMessageType,
+  VtFlowModuleConfig,
+  VtFlowRole,
+  VtFlowState,
+  VtFlowVariant,
+} from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ParticipantRole, ParticipantState } from '../src/blockchain'
@@ -467,6 +473,68 @@ describe('EcsBootstrapService onboarding resume', () => {
 
     expect(startOnboardingProcess).toHaveBeenCalledWith({ applicantParticipantId: 42 })
     expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('not an ECS schema'))
+  })
+
+  describe('a VALIDATED entry', () => {
+    const validatedHolder = { ...pendingHolder, op_state: 'VALIDATED' }
+    const flow = (overrides: Record<string, unknown> = {}) => ({
+      id: 'flow-1',
+      role: VtFlowRole.Applicant,
+      variant: VtFlowVariant.OnboardingProcess,
+      state: VtFlowState.Validated,
+      applicantParticipantRole: HOLDER_PARTICIPANT_TYPE,
+      messages: [{ type: VtFlowMessageType.ProblemReport, at: new Date(0).toISOString() }],
+      createdAt: new Date(),
+      ...overrides,
+    })
+
+    // The validator of the entry is this agent, and no OP can start, so only the resume can act.
+    function onlyOwn(mocks: ReturnType<typeof makeMocks>, entry: Record<string, unknown>, flows: unknown[]) {
+      mocks.indexer.listParticipants.mockImplementation(async (query: Record<string, unknown>) =>
+        query.did === 'did:web:agent' ? [entry] : [],
+      )
+      mocks.indexer.listOperatorAuthorizations.mockResolvedValue([])
+      mocks.indexer.getParticipant.mockResolvedValue({ id: 3, did: 'did:web:agent' })
+      mocks.vtFlowApi.findAllByQuery.mockImplementation(async (query: Record<string, unknown>) =>
+        query.applicantParticipantId === '42' ? flows : [],
+      )
+    }
+
+    it('resends the request of a flow that the validator refused', async () => {
+      const mocks = makeMocks()
+      onlyOwn(mocks, validatedHolder, [flow()])
+
+      await makeService(mocks).run()
+
+      expect(startOnboardingProcess).toHaveBeenCalledExactlyOnceWith({ applicantParticipantId: 42 })
+      expect(mocks.chain.setParticipantOPToValidated).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a flow that the validator did not refuse', [flow({ messages: [] })]],
+      ['a flow in ERROR', [flow({ state: VtFlowState.Error })]],
+      ['no flow', []],
+    ])('does nothing for %s', async (_label, flows) => {
+      const mocks = makeMocks()
+      onlyOwn(mocks, validatedHolder, flows)
+
+      await makeService(mocks).run()
+
+      expect(startOnboardingProcess).not.toHaveBeenCalled()
+      expect(mocks.chain.setParticipantOPToValidated).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['revoked', { revoked: '2024-01-01T00:00:00Z' }],
+      ['slashed', { slashed: '2024-01-01T00:00:00Z' }],
+    ])('skips an entry that is %s', async (_label, state) => {
+      const mocks = makeMocks()
+      onlyOwn(mocks, { ...validatedHolder, ...state }, [flow()])
+
+      await makeService(mocks).run()
+
+      expect(startOnboardingProcess).not.toHaveBeenCalled()
+    })
   })
 
   it('carries on with the bootstrap when the resume fails', async () => {

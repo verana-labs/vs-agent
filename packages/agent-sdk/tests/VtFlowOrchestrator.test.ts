@@ -1,5 +1,6 @@
 import { DidCommCredentialState } from '@credo-ts/didcomm'
 import {
+  VtFlowMessageType,
   VtFlowRole,
   VtFlowState,
   VtFlowTxReason,
@@ -363,6 +364,40 @@ describe('VtFlowOrchestrator.startOnboardingProcess renewal/reconnection', () =>
     expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledWith({
       vtFlowRecordId: 'rec-1',
       connectionId: 'conn-old',
+    })
+  })
+
+  describe('a VALIDATED HOLDER flow waiting for its credential on an open connection', () => {
+    const validated = (messages: { type: VtFlowMessageType; at: string }[]) => ({
+      ...runningFlow(VtFlowState.Validated),
+      role: VtFlowRole.Applicant,
+      variant: VtFlowVariant.OnboardingProcess,
+      applicantParticipantRole: HOLDER_PARTICIPANT_TYPE,
+      messages,
+    })
+    const at = new Date(0).toISOString()
+
+    it('resends the request that the validator refused', async () => {
+      const { agent, vtFlowApi } = makeAgent(openConnection)
+      vtFlowApi.findAllByQuery.mockResolvedValue([validated([{ type: VtFlowMessageType.ProblemReport, at }])])
+
+      await new VtFlowOrchestrator(agent as never).startOnboardingProcess({ applicantParticipantId: 5 })
+
+      expect(agent.didcomm.oob.receiveImplicitInvitation).not.toHaveBeenCalled()
+      expect(vtFlowApi.resendOnboardingRequest).toHaveBeenCalledExactlyOnceWith({
+        vtFlowRecordId: 'rec-1',
+        connectionId: 'conn-old',
+      })
+    })
+
+    it('does not resend a request that the validator did not refuse', async () => {
+      const { agent, vtFlowApi } = makeAgent(openConnection)
+      vtFlowApi.findAllByQuery.mockResolvedValue([validated([])])
+
+      await new VtFlowOrchestrator(agent as never).startOnboardingProcess({ applicantParticipantId: 5 })
+
+      expect(vtFlowApi.resendOnboardingRequest).not.toHaveBeenCalled()
+      expect(agent.config.logger.info).toHaveBeenCalledWith(expect.stringContaining('not resending'))
     })
   })
 
