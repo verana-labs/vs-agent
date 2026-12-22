@@ -5,7 +5,18 @@ import {
   AnonCredsSchema,
   AnonCredsSchemaRepository,
 } from '@credo-ts/anoncreds'
-import { JsonObject, parseDid, Proof, W3cCredential } from '@credo-ts/core'
+import { AskarModuleConfig } from '@credo-ts/askar'
+import {
+  EventEmitter,
+  GenericRecord,
+  InjectionSymbols,
+  JsonObject,
+  parseDid,
+  Proof,
+  Repository,
+  StorageService,
+  W3cCredential,
+} from '@credo-ts/core'
 import { WebVhAnonCredsRegistry } from '@credo-ts/webvh/anoncreds'
 import { HttpStatus, Inject, Logger } from '@nestjs/common'
 import { mapToEcosystem } from '@verana-labs/vs-agent-model'
@@ -23,9 +34,12 @@ import { REVOCATION_REGISTRY_DEFAULT_CAPACITY } from '../config/constants'
 import { VsAgentService } from './VsAgentService'
 
 const RESOLVE_TIMEOUT_MS = 30_000
+const REVOCATION_TIMEOUT_MS = 60_000
 
 export class CredentialTypesService {
   private readonly logger = new Logger(CredentialTypesService.name)
+  // One revocation at a time in this process: each waiting revocation holds a pooled connection.
+  private revocations: Promise<unknown> = Promise.resolve()
 
   constructor(@Inject(VsAgentService) private readonly agentService: VsAgentService) {}
 
@@ -204,9 +218,8 @@ export class CredentialTypesService {
   }
 
   /**
-   * Append a new status-list attestedResource to the rev-reg-def's links[] and persist
-   * the status list. Looks up the rev-reg-def AttestedResource by id, throws if missing.
-   * Used by both the credDef creation flow (first status list) and the revoke flow.
+   * Append the first status list of a new revocation registry to the links of its definition,
+   * and persist both. Throws if the definition record is missing.
    */
   public async appendStatusListToRevocationRegistry(
     agent: VsAgent,
@@ -214,13 +227,124 @@ export class CredentialTypesService {
     statusRegistration: Record<string, unknown>,
     timestamp: number | undefined,
   ) {
+    const revRegDefRecord = await this.getRevocationRegistryDefinitionRecord(
+      agent,
+      revocationRegistryDefinitionId,
+    )
+    await this.linkStatusList(agent, revRegDefRecord, statusRegistration, timestamp)
+    await agent.genericRecords.update(revRegDefRecord)
+  }
+
+  /**
+   * Revoke a credential by its revocation registry index: publish a new AnonCreds status list and
+   * link it to the revocation registry definition, per [VSA-ADM-AC-CR-REVOKE].
+   */
+  public revokeCredential(
+    agent: VsAgent,
+    revocationRegistryDefinitionId: string,
+    revocationRegistryIndex: number,
+  ): Promise<{ timestamp: number }> {
+    const revocation = this.revocations
+      .catch(() => undefined)
+      .then(() => this.revokeExclusively(agent, revocationRegistryDefinitionId, revocationRegistryIndex))
+    this.revocations = revocation
+    return revocation
+  }
+
+  private async revokeExclusively(
+    agent: VsAgent,
+    revocationRegistryDefinitionId: string,
+    revocationRegistryIndex: number,
+  ): Promise<{ timestamp: number }> {
+    const revRegDefRecord = await this.getRevocationRegistryDefinitionRecord(
+      agent,
+      revocationRegistryDefinitionId,
+    )
+
+    let timestamp = 0
+    const revoke = async (locked: GenericRecord) => {
+      const uptStatusListResult = await agent.modules.anoncreds.updateRevocationStatusList({
+        revocationStatusList: {
+          revocationRegistryDefinitionId,
+          revokedCredentialIndexes: [revocationRegistryIndex],
+        },
+        options: {},
+      })
+
+      const revocationStatusListState = uptStatusListResult.revocationStatusListState
+      if (revocationStatusListState.state !== 'finished') {
+        const detail =
+          revocationStatusListState.state === 'failed'
+            ? revocationStatusListState.reason
+            : revocationStatusListState.state
+        throw new Error(`Failed to update revocation status list: ${detail}`)
+      }
+      const revocationStatusList = revocationStatusListState.revocationStatusList
+
+      const statusRegistration = (
+        uptStatusListResult.registrationMetadata as { attestedResource?: Record<string, unknown> }
+      )?.attestedResource
+      if (!statusRegistration) {
+        throw new Error('Revocation status list attestedResource missing from registration metadata')
+      }
+
+      await this.linkStatusList(agent, locked, statusRegistration, revocationStatusList.timestamp)
+      timestamp = revocationStatusList.timestamp
+      return locked
+    }
+
+    // The tails download has no timeout. A rejection here rolls the transaction back and releases the lock.
+    const revokeInTime = async (locked: GenericRecord) => {
+      let timer: NodeJS.Timeout | undefined
+      const expired = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Revocation on ${revocationRegistryDefinitionId} did not finish in time`)),
+          REVOCATION_TIMEOUT_MS,
+        )
+      })
+      try {
+        return await Promise.race([revoke(locked), expired])
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
+    if (agent.dependencyManager.resolve(AskarModuleConfig).store?.database?.type === 'postgres') {
+      const repository = new Repository(
+        GenericRecord,
+        agent.dependencyManager.resolve<StorageService<GenericRecord>>(InjectionSymbols.StorageService),
+        agent.dependencyManager.resolve(EventEmitter),
+      )
+      // The lock holds across every instance. Askar writes the returned record in the same transaction.
+      await repository.updateByIdWithLock(agent.context, revRegDefRecord.id, revokeInTime)
+    } else {
+      // SQLite locks the whole file for a transaction, so the reads inside the revocation would fail.
+      await agent.genericRecords.update(await revokeInTime(revRegDefRecord))
+    }
+
+    return { timestamp }
+  }
+
+  private async getRevocationRegistryDefinitionRecord(
+    agent: VsAgent,
+    revocationRegistryDefinitionId: string,
+  ): Promise<GenericRecord> {
     const revRegDefRecord = await findAttestedResource(agent, {
       attestedResourceId: revocationRegistryDefinitionId,
     })
     if (!revRegDefRecord) {
       throw new Error(`Revocation registry definition record not found for ${revocationRegistryDefinitionId}`)
     }
+    return revRegDefRecord
+  }
 
+  /** Save the status list resource and add its link to the content of the record. The caller persists the record. */
+  private async linkStatusList(
+    agent: VsAgent,
+    revRegDefRecord: GenericRecord,
+    statusRegistration: Record<string, unknown>,
+    timestamp: number | undefined,
+  ) {
     const existingLinks = (revRegDefRecord.content as { links?: Array<Record<string, unknown>> }).links ?? []
 
     const registry = new WebVhAnonCredsRegistry()
@@ -238,52 +362,6 @@ export class CredentialTypesService {
     await saveAttestedResource(agent, statusRegistration, { resourceType: 'anonCredsStatusList' })
 
     revRegDefRecord.content = registrationMetadata
-    await agent.genericRecords.update(revRegDefRecord)
-  }
-
-  /**
-   * Revoke a credential by its revocation registry index: update the AnonCreds status list and
-   * publish the new status list entry so holders/verifiers resolve the revoked state. Shared by
-   * the credential-revocation message handler and the VT revoke endpoint.
-   */
-  public async revokeCredential(
-    agent: VsAgent,
-    revocationRegistryDefinitionId: string,
-    revocationRegistryIndex: number,
-  ): Promise<{ timestamp: number }> {
-    const uptStatusListResult = await agent.modules.anoncreds.updateRevocationStatusList({
-      revocationStatusList: {
-        revocationRegistryDefinitionId,
-        revokedCredentialIndexes: [revocationRegistryIndex],
-      },
-      options: {},
-    })
-
-    const revocationStatusListState = uptStatusListResult.revocationStatusListState
-    if (revocationStatusListState.state !== 'finished') {
-      const detail =
-        revocationStatusListState.state === 'failed'
-          ? revocationStatusListState.reason
-          : revocationStatusListState.state
-      throw new Error(`Failed to update revocation status list: ${detail}`)
-    }
-    const revocationStatusList = revocationStatusListState.revocationStatusList
-
-    const statusRegistration = (
-      uptStatusListResult.registrationMetadata as { attestedResource?: Record<string, unknown> }
-    )?.attestedResource
-    if (!statusRegistration) {
-      throw new Error('Revocation status list attestedResource missing from registration metadata')
-    }
-
-    await this.appendStatusListToRevocationRegistry(
-      agent,
-      revocationRegistryDefinitionId,
-      statusRegistration,
-      revocationStatusList.timestamp,
-    )
-
-    return { timestamp: revocationStatusList.timestamp }
   }
 
   public async findAnonCredsSchema(options: {
