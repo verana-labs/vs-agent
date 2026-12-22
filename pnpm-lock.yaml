@@ -211,6 +211,9 @@ importers:
       rxjs:
         specifier: ^7.8.1
         version: 7.8.2
+      testcontainers:
+        specifier: ^12.0.3
+        version: 12.0.3
       ts-node-dev:
         specifier: ^2.0.0
         version: 2.0.0(@types/node@22.19.0)(typescript@5.7.2)

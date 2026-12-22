@@ -1,11 +1,14 @@
 import type { INestApplication } from '@nestjs/common'
 
 import { AnonCredsRevocationRegistryDefinitionRepository } from '@credo-ts/anoncreds'
+import { AskarModuleConfig } from '@credo-ts/askar'
+import { EventEmitter, GenericRecord, InjectionSymbols } from '@credo-ts/core'
+import { WebVhAnonCredsRegistry } from '@credo-ts/webvh/anoncreds'
 import { HttpStatus, ValidationPipe, VersioningType } from '@nestjs/common'
 import { HttpAdapterHost } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiError, AdminApiErrorCode, ErrorEnvelopeFilter } from '../src/common'
 import { REVOCATION_REGISTRY_DEFAULT_CAPACITY } from '../src/config/constants'
@@ -392,5 +395,155 @@ describe('CredentialTypesService revocation registries', () => {
       service.createRevocationRegistry(agent as never, { credentialDefinitionId }),
     ).rejects.toThrow('append failed')
     expect(service.deleteRevocationRegistry).toHaveBeenCalledWith(agent, revocationRegistryDefinitionId)
+  })
+})
+
+describe('CredentialTypesService revokeCredential', () => {
+  const recordId = 'rev-reg-def-record'
+  const firstList = 'did:webvh:agent.test/resources/status-0'
+  let committed: { content: Record<string, unknown> }
+  let statusLists: Map<string, number[]>
+  let lists: number
+  let locked: boolean
+
+  // The committed record, as storage returns it: a fresh instance on each read.
+  const read = () => new GenericRecord({ id: recordId, content: structuredClone(committed.content) })
+  const links = () => committed.content.links as Array<{ id: string; timestamp: number }>
+  const revokedInLastList = () => statusLists.get(links().at(-1)!.id)
+
+  const anoncreds = {
+    // Like Credo: read the current list, wait for the network, then build the next list.
+    updateRevocationStatusList: vi.fn(
+      async ({ revocationStatusList }: { revocationStatusList: { revokedCredentialIndexes: number[] } }) => {
+        const previous = revokedInLastList() ?? []
+        await new Promise(resolve => setImmediate(resolve))
+        lists += 1
+        return {
+          revocationStatusListState: {
+            state: 'finished',
+            revocationStatusList: { timestamp: 1700000000 + lists },
+          },
+          registrationMetadata: {
+            attestedResource: {
+              id: `did:webvh:agent.test/resources/status-${lists}`,
+              revoked: [...previous, ...revocationStatusList.revokedCredentialIndexes],
+            },
+          },
+        }
+      },
+    ),
+  }
+
+  const genericRecords = {
+    findAllByQuery: vi.fn(async () => [read()]),
+    save: vi.fn(async ({ content }: { content: { id: string; revoked: number[] } }) => {
+      statusLists.set(content.id, content.revoked)
+    }),
+    update: vi.fn(async (record: GenericRecord) => {
+      if (record.id === recordId && locked) throw new Error('the record is locked: this write never ends')
+      committed = { content: structuredClone(record.content) }
+    }),
+  }
+
+  const storage = {
+    updateByIdWithLock: vi.fn(async (_context: unknown, _recordClass: unknown, id: string, update) => {
+      expect(id).toBe(recordId)
+      locked = true
+      try {
+        const record = await update(read())
+        committed = { content: structuredClone(record.content) }
+        return record
+      } finally {
+        locked = false
+      }
+    }),
+  }
+
+  let database: 'postgres' | 'sqlite'
+  const agent = {
+    context: {},
+    modules: { anoncreds },
+    genericRecords,
+    dependencyManager: {
+      resolve: vi.fn(token => {
+        if (token === AskarModuleConfig) return { store: { database: { type: database } } }
+        if (token === InjectionSymbols.StorageService) return storage
+        if (token === EventEmitter) return { emit: vi.fn() }
+        return {}
+      }),
+    },
+  }
+
+  const service = new CredentialTypesService({ getAgent: vi.fn() } as never)
+  const revoke = (index: number) =>
+    service.revokeCredential(agent as never, revocationRegistryDefinitionId, index)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(WebVhAnonCredsRegistry.prototype, 'updateRevocationRegistryDefinition').mockImplementation(
+      async (_context, content, extraInfo) =>
+        ({ registrationMetadata: { ...content, ...extraInfo } }) as never,
+    )
+    committed = {
+      content: { id: revocationRegistryDefinitionId, links: [{ id: firstList, timestamp: 1700000000 }] },
+    }
+    statusLists = new Map([[firstList, []]])
+    lists = 0
+    locked = false
+    database = 'postgres'
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('on Postgres writes the link through the row lock and never updates the locked record directly', async () => {
+    await expect(revoke(5)).resolves.toEqual({ timestamp: 1700000001 })
+
+    expect(storage.updateByIdWithLock).toHaveBeenCalledOnce()
+    expect(genericRecords.update).not.toHaveBeenCalled()
+    expect(links().map(link => link.id)).toEqual([firstList, 'did:webvh:agent.test/resources/status-1'])
+    expect(revokedInLastList()).toEqual([5])
+  })
+
+  it('runs two concurrent revocations one after the other, so the last list holds both', async () => {
+    database = 'sqlite'
+
+    await Promise.all([revoke(3), revoke(7)])
+
+    expect(links()).toHaveLength(3)
+    expect(revokedInLastList()).toEqual([3, 7])
+  })
+
+  it('runs the next revocation after one that fails', async () => {
+    anoncreds.updateRevocationStatusList.mockResolvedValueOnce({
+      revocationStatusListState: { state: 'failed', reason: 'ledger down' },
+      registrationMetadata: {},
+    } as never)
+
+    const [failed, next] = await Promise.allSettled([revoke(1), revoke(2)])
+
+    expect(failed).toMatchObject({
+      status: 'rejected',
+      reason: new Error('Failed to update revocation status list: ledger down'),
+    })
+    expect(next).toMatchObject({ status: 'fulfilled' })
+    expect(links()).toHaveLength(2)
+    expect(revokedInLastList()).toEqual([2])
+  })
+
+  it('gives up a revocation that does not end in 60 seconds, rolls it back, and runs the next one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    anoncreds.updateRevocationStatusList.mockImplementationOnce(() => new Promise(() => undefined))
+
+    const hung = revoke(1)
+    const hungResult = expect(hung).rejects.toThrow('did not finish in time')
+    const next = revoke(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    await hungResult
+    await expect(next).resolves.toEqual({ timestamp: 1700000001 })
+    expect(links()).toHaveLength(2)
+    expect(revokedInLastList()).toEqual([2])
   })
 })
