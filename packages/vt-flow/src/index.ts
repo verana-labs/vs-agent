@@ -11,6 +11,7 @@ export {
   VtFlowTxStatus,
   VtFlowValidatedFromStates,
   VtFlowVariant,
+  isVtFlowAwaitingResend,
   isVtFlowRenewable,
   isVtFlowTerminalState,
   isVtFlowTxSent,

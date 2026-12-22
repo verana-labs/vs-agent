@@ -6,6 +6,7 @@ import {
   VtFlowRole,
   VtFlowState,
   VtFlowVariant,
+  isVtFlowAwaitingResend,
   isVtFlowTerminalState,
 } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { ECS, classifyEcsSchema } from '@verana-labs/vs-agent-model'
@@ -163,7 +164,8 @@ export class EcsBootstrapService {
 
     const own = await this.indexer.listParticipants({ did: this.agent.did }).catch(() => [])
     for (const participant of own) {
-      if (participant.op_state !== 'PENDING' || participant.revoked || participant.slashed) continue
+      if (participant.revoked || participant.slashed) continue
+      if (participant.op_state !== 'PENDING' && participant.op_state !== 'VALIDATED') continue
       try {
         await this.resumeOnboarding(participant)
       } catch (error) {
@@ -184,6 +186,14 @@ export class EcsBootstrapService {
         flowVariant: VtFlowVariant.OnboardingProcess,
       })
     ).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    // A validated entry is resent only when the validator refused the last request of its flow.
+    if (participant.op_state !== 'PENDING') {
+      if (latest && isVtFlowAwaitingResend(latest))
+        await new VtFlowOrchestrator(this.agent).startOnboardingProcess({
+          applicantParticipantId: participant.id,
+        })
+      return
+    }
     if (latest && isVtFlowTerminalState(latest.state) && latest.state !== VtFlowState.Error) return
 
     // The agent validates its own entry when it controls the ECOSYSTEM root of the schema, so
