@@ -20,6 +20,7 @@ import {
   VtFlowTxStatus,
   VtFlowValidatedFromStates,
   VtFlowVariant,
+  isVtFlowAwaitingResend,
   isVtFlowRenewable,
   isVtFlowTerminalState,
   isVtFlowTxSent,
@@ -238,7 +239,9 @@ export class VtFlowOrchestrator {
         connectionId = connection.id
     }
     const undelivered =
-      running && latest.state === VtFlowState.OrSent && holderParticipant.opState === ValidationState.PENDING
+      running &&
+      ((latest.state === VtFlowState.OrSent && holderParticipant.opState === ValidationState.PENDING) ||
+        isVtFlowAwaitingResend(latest))
     if (running && connectionId && !undelivered) {
       this.agent.config.logger.info(
         `[vt-flow] onboarding flow ${latest.id} for participant ${holderParticipant.id} is in progress (state ${latest.state}) on an open connection, not resending`,

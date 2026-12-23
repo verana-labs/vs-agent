@@ -11,6 +11,7 @@ export {
   VtFlowTxStatus,
   VtFlowValidatedFromStates,
   VtFlowVariant,
+  isVtFlowAwaitingResend,
   isVtFlowRenewable,
   isVtFlowTerminalState,
   isVtFlowTxSent,
@@ -55,7 +56,13 @@ export type {
 } from './messages'
 
 // Errors
-export { VT_FLOW_ERROR_INFO, VtFlowErrorCode, buildVtFlowProblemReport, isVtFlowErrorCode } from './errors'
+export {
+  VT_FLOW_ERROR_INFO,
+  VtFlowError,
+  VtFlowErrorCode,
+  buildVtFlowProblemReport,
+  isVtFlowErrorCode,
+} from './errors'
 export type { BuildVtFlowProblemReportOptions, ErrorImpact, VtFlowErrorInfo, WhoRetries } from './errors'
 
 // Record + Repository

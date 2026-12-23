@@ -78,6 +78,25 @@ export function isVtFlowRenewable(record: {
   return record.state === VtFlowState.Completed || record.state === VtFlowState.CredRevoked
 }
 
+/** An applicant HOLDER flow in `VALIDATED`, with no credential yet, whose last request the validator refused with a retryable `problem-report`. */
+export function isVtFlowAwaitingResend(record: {
+  role: VtFlowRole
+  variant: VtFlowVariant
+  state: VtFlowState
+  applicantParticipantRole?: number
+  credentialExchangeRecordId?: string
+  messages?: VtFlowMessage[]
+}): boolean {
+  return (
+    record.role === VtFlowRole.Applicant &&
+    record.variant === VtFlowVariant.OnboardingProcess &&
+    record.state === VtFlowState.Validated &&
+    !isVtFlowRenewable(record) &&
+    !record.credentialExchangeRecordId &&
+    record.messages?.at(-1)?.type === VtFlowMessageType.ProblemReport
+  )
+}
+
 export enum VtFlowEventTypes {
   VtFlowStateChanged = 'VtFlowStateChanged',
 }

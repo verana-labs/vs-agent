@@ -19,7 +19,11 @@ export class IssuanceRequestHandler implements DidCommMessageHandler {
     } catch (error) {
       if (!(error instanceof VtFlowError)) throw error
       return new DidCommOutboundMessageContext(
-        buildVtFlowProblemReport({ code: error.code, threadId: messageContext.message.threadId }),
+        buildVtFlowProblemReport({
+          code: error.code,
+          threadId: messageContext.message.threadId,
+          whoRetries: error.whoRetries,
+        }),
         { agentContext: messageContext.agentContext, connection: messageContext.assertReadyConnection() },
       )
     }

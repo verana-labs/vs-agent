@@ -63,7 +63,7 @@ export interface VtFlowAssertVerifiableServiceContext {
   connectionId?: string
 }
 
-/** Spec Verifiable Service Identity Check: caller-provided VS-CONN-VS gate invoked at session start (Applicant before sending OR/IR, Validator on receipt of OR/IR). Return `false` (or throw) to reject the peer; the module then aborts the operation with a `vt-flow.not-a-verifiable-service` error. When the hook is undefined, the module logs a warning and permits — production callers MUST configure this for spec-conformant trust resolution. */
+/** Spec Verifiable Service Identity Check: caller-provided VS-CONN-VS gate invoked at session start (Applicant before sending OR/IR, Validator on receipt of OR/IR). Return `false` (or throw) to reject the peer; the module then aborts the operation with a `vt-flow.not-a-verifiable-service` error. Throw a `VtFlowError` with code `vt-flow.internal-error` when the check cannot complete; the module then aborts with that code and `who_retries` `you`, and leaves the flow as it is. When the hook is undefined, the module logs a warning and permits — production callers MUST configure this for spec-conformant trust resolution. */
 export type VtFlowAssertVerifiableServiceHook = (
   ctx: VtFlowAssertVerifiableServiceContext,
 ) => Promise<boolean>
@@ -79,7 +79,7 @@ export interface VtFlowEcsIssuanceExemptionContext extends VtFlowAssertVerifiabl
   purpose: VtFlowRequestPurpose
 }
 
-/** VS-CONN-VS exemption: a Validator MAY accept a peer that is not yet a Verifiable Service when the purpose of the request is the issuance of an ECS Organization, Persona or Service credential. Consulted only on the Validator side, only after `assertVerifiableService` rejected the peer; return `true` to let the flow proceed. */
+/** VS-CONN-VS exemption: a Validator MAY accept a peer that is not yet a Verifiable Service when the purpose of the request is the issuance of an ECS Organization, Persona or Service credential. Consulted only on the Validator side, only after `assertVerifiableService` rejected the peer; return `true` to let the flow proceed. Throw when the check cannot complete: the module then answers `vt-flow.internal-error` with `who_retries` `you` and leaves the flow as it is. */
 export type VtFlowEcsIssuanceExemptionHook = (ctx: VtFlowEcsIssuanceExemptionContext) => Promise<boolean>
 
 export interface VtFlowCheckParticipantIdContext {

@@ -30,23 +30,18 @@ export interface EcsIssuanceExemptionOptions {
 // Service yet, so the peer is admitted on on-chain evidence instead of on its credentials.
 // [VSA-DC-CONN-2]: that evidence is the Participant entry of the peer that its onboarding-request
 // names. A Direct Issuance request names none, so it never qualifies.
+// A failed indexer or storage read throws: it is not a denial (vt-flow "Verifiable Service Identity Check").
 export async function isEcsIssuanceExempt(
   options: EcsIssuanceExemptionOptions,
-  { agentContext, peerDid, purpose }: VtFlowEcsIssuanceExemptionContext,
+  { peerDid, purpose }: VtFlowEcsIssuanceExemptionContext,
 ): Promise<boolean> {
   const { indexer, agent, trustedEcosystemDids, findFlows } = options
-  const logger = options.logger ?? agentContext.config.logger
   if (!agent.did || !purpose.participantId) return false
 
-  try {
-    const schemaId = await schemaOfOnboarding(indexer, findFlows, purpose, peerDid, agent.did)
-    if (schemaId === undefined) return false
+  const schemaId = await schemaOfOnboarding(indexer, findFlows, purpose, peerDid, agent.did)
+  if (schemaId === undefined) return false
 
-    return await isTrustedEcsSchema(indexer, schemaId, trustedEcosystemDids)
-  } catch (error) {
-    logger.warn(`[vt-flow] VS-CONN-VS exemption denied to '${peerDid}': ${(error as Error).message}`)
-    return false
-  }
+  return isTrustedEcsSchema(indexer, schemaId, trustedEcosystemDids)
 }
 
 // The applicant paid for a Participant entry that names this agent as its validator; that entry,
@@ -61,7 +56,7 @@ async function schemaOfOnboarding(
   const id = toEntityId(participantId ?? '')
   if (id === undefined) return undefined
 
-  const participant = await indexer.getParticipant(id)
+  const participant = await indexer.getParticipant(id, { allowNotFound: true })
   if (!participant || participant.did !== peerDid) return undefined
   if (participant.revoked || participant.slashed) return undefined
   if (participant.op_state !== PENDING_OP_STATE) {
@@ -80,7 +75,9 @@ async function schemaOfOnboarding(
   }
   if (participant.validator_participant_id == null) return undefined
 
-  const validator = await indexer.getParticipant(participant.validator_participant_id)
+  const validator = await indexer.getParticipant(participant.validator_participant_id, {
+    allowNotFound: true,
+  })
   if (!validator || validator.did !== ownDid) return undefined
 
   return participant.schema_id
@@ -91,14 +88,14 @@ async function isTrustedEcsSchema(
   schemaId: number,
   trustedEcosystemDids?: string[],
 ): Promise<boolean> {
-  const schema = await indexer.getCredentialSchema(schemaId)
+  const schema = await indexer.getCredentialSchema(schemaId, { allowNotFound: true })
   if (!schema || schema.archived) return false
 
   const ecsType = await classifyEcsSchema(schema.json_schema)
   if (!ecsType || !isPublicServiceEcs(ecsType)) return false
 
   if (!trustedEcosystemDids?.length) return true
-  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id)
+  const ecosystem = await indexer.getEcosystem(schema.ecosystem_id, { allowNotFound: true })
   return Boolean(ecosystem && !ecosystem.archived && trustedEcosystemDids.includes(ecosystem.did))
 }
 

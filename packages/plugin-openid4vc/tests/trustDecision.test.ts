@@ -312,6 +312,17 @@ describe('decidePresentationTrust', () => {
     })
   })
 
+  it('answers RESOLVER_UNAVAILABLE when a registry does not answer', async () => {
+    const resolveDidTrust = async () => invalidResolution(TrustErrorCode.UNAVAILABLE, 'HTTP 503')
+
+    const decision = await decidePresentationTrust(credential(), REQUEST, dependencies({ resolveDidTrust }))
+
+    expect(decision.trust).toMatchObject({
+      verdict: 'RESOLVER_UNAVAILABLE',
+      evidence: { trustStatus: null, note: expect.stringContaining('HTTP 503') },
+    })
+  })
+
   it('answers RESOLVER_UNAVAILABLE when the trust resolution does not answer within 15 seconds', async () => {
     vi.useFakeTimers()
     const resolveDidTrust = () => new Promise<DidTrustResolution>(() => {})
