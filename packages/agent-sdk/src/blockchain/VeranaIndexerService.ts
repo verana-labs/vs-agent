@@ -143,13 +143,24 @@ export class VeranaIndexerService {
     return data?.schema
   }
 
-  async getParticipant(id: string | number): Promise<ParticipantDto> {
+  async getParticipant(id: string | number): Promise<ParticipantDto>
+  async getParticipant(
+    id: string | number,
+    options: { allowNotFound: true },
+  ): Promise<ParticipantDto | undefined>
+  async getParticipant(
+    id: string | number,
+    options?: { allowNotFound?: boolean },
+  ): Promise<ParticipantDto | undefined> {
     this.config.logger.debug(`[VeranaIndexer] getParticipant id=${id}`)
-    const data = await fetchJson<{ participant: ParticipantDto }>(
-      `${this.baseUrl}/v4/participant/get/${encodeURIComponent(id)}`,
-      REQUEST_TIMEOUT_MS,
-    )
-    return data.participant
+    const url = `${this.baseUrl}/v4/participant/get/${encodeURIComponent(id)}`
+    const data = options?.allowNotFound
+      ? await fetchJson<{ participant: ParticipantDto }>(url, {
+          timeoutMs: REQUEST_TIMEOUT_MS,
+          allowNotFound: true,
+        })
+      : await fetchJson<{ participant: ParticipantDto }>(url, REQUEST_TIMEOUT_MS)
+    return data?.participant
   }
 
   async getCorporation(id: string | number): Promise<CorporationDto | undefined> {

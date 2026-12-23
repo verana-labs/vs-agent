@@ -27,6 +27,7 @@ const TRUST_RESOLUTION_TIMEOUT_MS = 15_000
 const UNAVAILABLE_RESOLUTION_CODES: readonly TrustErrorCode[] = [
   TrustErrorCode.INVALID,
   TrustErrorCode.INVALID_REQUEST,
+  TrustErrorCode.UNAVAILABLE,
 ]
 
 /** What the verification session stored when it created the request ([VSA-ADM-OID-PR-CREATE]). */

@@ -2,6 +2,7 @@ import type { BaseLogger } from '@credo-ts/core'
 import type { VtFlowAssertVerifiableServiceHook } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import type { ResolverConfig, TrustResolution } from '@verana-labs/verre'
 
+import { VtFlowError, VtFlowErrorCode } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { resolveDID, TrustErrorCode, TrustResolutionOutcome } from '@verana-labs/verre'
 
 export { TrustErrorCode, TrustResolutionOutcome }
@@ -28,8 +29,8 @@ export interface DidTrustResolution {
   /** Whether the verdict came from the positive-verdict cache of the resolver. */
   source: 'cache' | 'fresh'
   /**
-   * Why the resolution did not verify the DID. `INVALID` and `INVALID_REQUEST` name a read that
-   * failed (a registry or an endpoint did not answer); every other code names a rule the DID broke.
+   * Why the resolution did not verify the DID. `UNAVAILABLE` names a read that did not answer
+   * (a network error, 429 or 5xx); every other code names a rule the DID broke.
    */
   errorCode?: TrustErrorCode
   errorMessage?: string
@@ -109,19 +110,31 @@ export function assertVerifiableService(
   const resolve = createDidTrustResolver(options)
   return async ({ agentContext, peerDid }) => {
     const logger = options.logger ?? agentContext.config.logger
+    let resolution: DidTrustResolution
     try {
-      const { trusted, verified, outcome, source, errorMessage } = await resolve(peerDid)
-      if (!trusted) {
-        logger.warn(
-          `[vt-flow] VS-CONN-VS rejected '${peerDid}': verified=${verified} outcome=${outcome} source=${source} ${errorMessage ?? ''}`,
-        )
-      } else {
-        logger.debug(`[vt-flow] VS-CONN-VS accepted '${peerDid}' source=${source}`)
-      }
-      return trusted
+      resolution = await resolve(peerDid)
     } catch (error) {
       logger.warn(`[vt-flow] VS-CONN-VS resolution failed for '${peerDid}': ${(error as Error).message}`)
       return false
     }
+    const { trusted, verified, outcome, source, errorCode, errorMessage } = resolution
+    if (trusted) {
+      logger.debug(`[vt-flow] VS-CONN-VS accepted '${peerDid}' source=${source}`)
+      return true
+    }
+    // A resolution that does not answer is not a check failure (vt-flow "Verifiable Service Identity Check").
+    if (errorCode === TrustErrorCode.UNAVAILABLE) {
+      logger.warn(
+        `[vt-flow] VS-CONN-VS resolution of '${peerDid}' did not answer: ${errorMessage ?? errorCode}`,
+      )
+      throw new VtFlowError(
+        VtFlowErrorCode.InternalError,
+        `VS-CONN-VS resolution of '${peerDid}' could not complete: ${errorMessage ?? errorCode}`,
+      )
+    }
+    logger.warn(
+      `[vt-flow] VS-CONN-VS rejected '${peerDid}': verified=${verified} outcome=${outcome} source=${source} ${errorMessage ?? ''}`,
+    )
+    return false
   }
 }
