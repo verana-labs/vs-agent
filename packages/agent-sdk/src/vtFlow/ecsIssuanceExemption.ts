@@ -1,4 +1,3 @@
-import type { BaseLogger } from '@credo-ts/core'
 import {
   type VtFlowApi,
   type VtFlowEcsIssuanceExemptionContext,
@@ -23,7 +22,6 @@ export interface EcsIssuanceExemptionOptions {
   agent: { readonly did?: string }
   trustedEcosystemDids?: string[]
   findFlows: VtFlowApi['findAllByQuery']
-  logger?: BaseLogger
 }
 
 // VS-CONN-VS exemption: an applicant onboarding for its first ECS credentials cannot be a Verifiable
