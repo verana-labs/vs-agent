@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1](https://github.com/verana-labs/vs-agent/compare/v2.1.0...v2.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **vs-agent:** run the AnonCreds revocations of a wallet one at a time ([#908](https://github.com/verana-labs/vs-agent/issues/908)) ([5d2939c](https://github.com/verana-labs/vs-agent/commit/5d2939c64e683592ae0bfce70b72a3bd09ccfd89))
+* **vt-flow:** keep the flow when the VS-CONN-VS exemption check cannot run ([#905](https://github.com/verana-labs/vs-agent/issues/905)) ([94406d8](https://github.com/verana-labs/vs-agent/commit/94406d820c4417c0fd6dbea30b19da8e29baf7a9))
+
 ## [2.1.0](https://github.com/verana-labs/vs-agent/compare/v2.0.0...v2.1.0) (2026-12-18)
 
 
