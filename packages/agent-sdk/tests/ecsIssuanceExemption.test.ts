@@ -55,8 +55,6 @@ const ownIssuerParticipant = {
   slashed: null,
 }
 
-const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-
 type Lookup = { allowNotFound?: boolean }
 
 // The indexer answers a 404 with undefined only under allowNotFound, as VeranaIndexerService does.
@@ -95,7 +93,6 @@ function makeHook(
     agent,
     trustedEcosystemDids: trustedEcosystemDids ?? [ECOSYSTEM_DID],
     findFlows,
-    logger: logger as never,
   }
   return (context: ExemptionContext) => isEcsIssuanceExempt(options, context)
 }
