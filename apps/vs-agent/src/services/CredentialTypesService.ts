@@ -34,7 +34,7 @@ import { REVOCATION_REGISTRY_DEFAULT_CAPACITY } from '../config/constants'
 import { VsAgentService } from './VsAgentService'
 
 const RESOLVE_TIMEOUT_MS = 30_000
-const REVOCATION_TIMEOUT_MS = 60_000
+const REVOCATION_TIMEOUT_MS = 10_000
 
 export class CredentialTypesService {
   private readonly logger = new Logger(CredentialTypesService.name)
