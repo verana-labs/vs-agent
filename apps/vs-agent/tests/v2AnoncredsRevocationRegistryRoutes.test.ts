@@ -532,14 +532,14 @@ describe('CredentialTypesService revokeCredential', () => {
     expect(revokedInLastList()).toEqual([2])
   })
 
-  it('gives up a revocation that does not end in 60 seconds, rolls it back, and runs the next one', async () => {
+  it('gives up a revocation that does not end in 10 seconds, rolls it back, and runs the next one', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     anoncreds.updateRevocationStatusList.mockImplementationOnce(() => new Promise(() => undefined))
 
     const hung = revoke(1)
     const hungResult = expect(hung).rejects.toThrow('did not finish in time')
     const next = revoke(2)
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(10_000)
 
     await hungResult
     await expect(next).resolves.toEqual({ timestamp: 1700000001 })

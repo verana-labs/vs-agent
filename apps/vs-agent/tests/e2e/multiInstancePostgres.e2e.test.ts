@@ -7,14 +7,14 @@ import {
   VeranaIndexerService,
   VsAgent,
 } from '@verana-labs/vs-agent-sdk'
-import { GenericContainer, getContainerRuntimeClient, Wait, type StartedTestContainer } from 'testcontainers'
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { CredentialTypesService } from '../../src/services'
 import { TsLogger } from '../../src/utils'
 
 const DOMAIN = 'issuer.example'
-const POSTGRES_IMAGE = process.env.REVOCATION_POSTGRES_IMAGE || 'postgres:16-alpine'
+const POSTGRES_IMAGE = process.env.FLOW_POSTGRES_IMAGE || 'postgres:16-alpine'
 const REVOCATIONS_PER_INSTANCE = 4
 
 // The agent reads its own resources over HTTP. This fetch answers as the public route does, from
@@ -77,11 +77,6 @@ describe('AnonCreds revocation on Postgres, two instances of one wallet', () => 
   }
 
   beforeAll(async () => {
-    const dockerAvailable = await getContainerRuntimeClient().then(
-      () => true,
-      () => false,
-    )
-    if (!dockerAvailable) return
     postgres = await new GenericContainer(POSTGRES_IMAGE)
       .withEnvironment({ POSTGRES_USER: 'verana', POSTGRES_PASSWORD: 'verana' })
       .withExposedPorts(5432)
@@ -94,8 +89,7 @@ describe('AnonCreds revocation on Postgres, two instances of one wallet', () => 
     await postgres?.stop()
   })
 
-  it('keeps every revocation when two instances revoke on one registry at the same time', async context => {
-    if (!postgres) return context.skip('Docker is not available to start Postgres')
+  it('keeps every revocation when two instances revoke on one registry at the same time', async () => {
     const walletId = `revocation-${Date.now()}`
     const first = await startInstance(walletId)
     const second = await startInstance(walletId)
