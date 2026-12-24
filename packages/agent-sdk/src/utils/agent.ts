@@ -1,5 +1,7 @@
 import type { VsAgent } from '../agent/VsAgent'
+import type { Agent } from '@credo-ts/core'
 
+import { AskarModuleConfig } from '@credo-ts/askar'
 import { GenericRecord, TagsBase, utils } from '@credo-ts/core'
 import {
   type DidCommConnectionRecord,
@@ -15,6 +17,11 @@ import { peerAnchorDid } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { getLegacyDidWeb } from '../did/legacyDidWeb'
 
 import { agentDisplayName, ecsServiceClaims } from './ecsService'
+
+/** The wallet is on Postgres: there a record lock of Askar holds across every instance of the agent. */
+export function isPostgresWallet(agent: Pick<Agent, 'dependencyManager'>): boolean {
+  return agent.dependencyManager.resolve(AskarModuleConfig).store?.database?.type === 'postgres'
+}
 
 /**
  * Creates an out of band invitation that will equal to the public DID in case the agent has one defined,

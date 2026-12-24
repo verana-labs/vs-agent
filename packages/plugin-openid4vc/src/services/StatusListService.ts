@@ -1,12 +1,12 @@
 import type { OpenId4VcAgent, OpenId4VcPluginOptions } from '../types'
 import type { SigningCertificateHandle } from './CertificateService'
-import type { TokenStatusListApi, X509Certificate } from '@credo-ts/core'
+import type { BaseRecord, Repository, TokenStatusListApi, X509Certificate } from '@credo-ts/core'
 
 import { inflateSync } from 'zlib'
 
-import { Jwt, RecordDuplicateError, utils } from '@credo-ts/core'
+import { Jwt, RecordDuplicateError, RecordNotFoundError, utils } from '@credo-ts/core'
 import { Inject, Injectable } from '@nestjs/common'
-import { AdminApiError, AdminApiErrorCode } from '@verana-labs/vs-agent-sdk'
+import { AdminApiError, AdminApiErrorCode, isPostgresWallet } from '@verana-labs/vs-agent-sdk'
 
 import { statusListUri } from '../config'
 import {
@@ -120,8 +120,8 @@ export function statusListTokenRevokedIndexes(token: string): number[] {
 @Injectable()
 export class StatusListService {
   private issuer?: StatusListIssuer
-  // Every write to a list, to its token or to one of its bindings runs alone on that list.
-  private readonly queues = new Map<string, Promise<unknown>>()
+  // One write at a time in this process: each write that waits for the wallet lock holds a pooled connection.
+  private writes: Promise<unknown> = Promise.resolve()
 
   public constructor(
     @Inject('VSAGENT') private readonly agent: OpenId4VcAgent,
@@ -167,20 +167,28 @@ export class StatusListService {
 
   /** [VSA-ADM-OID-SL-DELETE] */
   public async deleteStatusList(statusListId: string): Promise<void> {
-    await this.serialized(statusListId, async () => {
-      const list = await this.getList(statusListId)
-      const entries = await this.entriesOf(statusListId)
-      const now = new Date()
-      const live = entries.filter(entry => entry.isLive(now))
-      if (live.length > 0) {
-        throw new AdminApiError(
-          AdminApiErrorCode.InvalidState,
-          CONFLICT,
-          `status list "${statusListId}" still has ${live.length} index(es) bound to a credential that is not revoked and not expired`,
-        )
-      }
-      for (const entry of entries) await this.entryRepository().delete(this.agent.context, entry)
-      await this.listRepository().delete(this.agent.context, list)
+    await this.serialized(async () => {
+      await this.changeList(statusListId, async () => {
+        const entries = await this.entriesOf(statusListId)
+        const now = new Date()
+        const live = entries.filter(entry => entry.isLive(now))
+        if (live.length > 0) {
+          throw new AdminApiError(
+            AdminApiErrorCode.InvalidState,
+            CONFLICT,
+            `status list "${statusListId}" still has ${live.length} index(es) bound to a credential that is not revoked and not expired`,
+          )
+        }
+        for (const entry of entries) await this.entryRepository().delete(this.agent.context, entry)
+        return false
+      })
+      // The lock cannot delete the record that it holds. An offer on another instance can bind an index
+      // between the release of the lock and this deletion.
+      await this.listRepository()
+        .deleteById(this.agent.context, statusListId)
+        .catch(error => {
+          throw error instanceof RecordNotFoundError ? unknownStatusList(statusListId) : error
+        })
     })
   }
 
@@ -190,7 +198,7 @@ export class StatusListService {
    */
   public async bindIndex(coordinates: OpenId4VcStatusListCoordinates): Promise<OpenId4VcStatusListBinding> {
     const { statusListId, statusListIndex } = coordinates
-    return this.serialized(statusListId, async () => {
+    return this.serialized(async () => {
       const list = await this.getList(statusListId)
       assertIndexInRange(statusListIndex, list)
       const entry = new OpenId4VcStatusListEntryRecord({ statusListId, statusListIndex })
@@ -221,7 +229,7 @@ export class StatusListService {
   }
 
   public async releaseIndex(coordinates: OpenId4VcStatusListCoordinates): Promise<void> {
-    await this.serialized(coordinates.statusListId, async () => {
+    await this.serialized(async () => {
       const entry = await this.findEntry(coordinates)
       if (entry) await this.entryRepository().delete(this.agent.context, entry)
     })
@@ -240,24 +248,32 @@ export class StatusListService {
   ): Promise<OpenId4VcRevocationResult> {
     const { statusListId, statusListIndex } = coordinates
     await this.ensureIssuer()
-    return this.serialized(statusListId, async () => {
-      const list = await this.getList(statusListId)
-      assertIndexInRange(statusListIndex, list)
-      const entry = await this.findEntry(coordinates)
-      if (!entry) {
-        throw new AdminApiError(
-          AdminApiErrorCode.InvalidState,
-          CONFLICT,
-          `no offer bound index ${statusListIndex} on status list "${statusListId}"`,
-        )
+    return this.serialized(async () => {
+      let revokedAt = ''
+      const published = await this.changeList(statusListId, async list => {
+        assertIndexInRange(statusListIndex, list)
+        const entry = await this.findEntry(coordinates)
+        if (!entry) {
+          throw new AdminApiError(
+            AdminApiErrorCode.InvalidState,
+            CONFLICT,
+            `no offer bound index ${statusListIndex} on status list "${statusListId}"`,
+          )
+        }
+        // A second call changes nothing, and answers the revocation it already published.
+        if (entry.revokedAt) {
+          revokedAt = entry.revokedAt
+          return false
+        }
+        return this.publish(list, [statusListIndex])
+      })
+      if (published) {
+        revokedAt = published.tokenIssuedAt
+        await this.changeEntry(coordinates, entry => {
+          entry.revokedAt = revokedAt
+        })
       }
-      // A second call changes nothing, and answers the revocation it already published.
-      if (entry.revokedAt) return { statusListId, statusListIndex, revokedAt: new Date(entry.revokedAt) }
-
-      const published = await this.publish(list, [statusListIndex])
-      entry.revokedAt = published.tokenIssuedAt
-      await this.entryRepository().update(this.agent.context, entry)
-      return { statusListId, statusListIndex, revokedAt: new Date(published.tokenIssuedAt) }
+      return { statusListId, statusListIndex, revokedAt: new Date(revokedAt) }
     })
   }
 
@@ -269,20 +285,28 @@ export class StatusListService {
     const known = await this.listRepository().findById(this.agent.context, statusListId)
     if (!known) return undefined
     await this.ensureIssuer()
-    return this.serialized(statusListId, async () => {
-      const list = await this.listRepository().findById(this.agent.context, statusListId)
-      if (!list) return undefined
-      const stale =
-        statusListTokenNearsExpiry(list) || statusListTokenChainDiffers(list.token, this.encodedChain())
-      if (!stale) return list.token
-      const refreshed = await this.publish(list)
-      return refreshed.token
+    if (!this.tokenIsStale(known)) return known.token
+    return this.serialized(async () => {
+      try {
+        // Another instance can re-sign the token first: the locked record decides.
+        const refreshed = await this.changeList(statusListId, async list =>
+          this.tokenIsStale(list) ? this.publish(list) : false,
+        )
+        return (refreshed ?? (await this.getList(statusListId))).token
+      } catch (error) {
+        if (error instanceof AdminApiError && error.code === AdminApiErrorCode.UnknownId) return undefined
+        throw error
+      }
     })
   }
 
-  // Signs a token that carries every revocation of the list, and stores it. Credo keeps the header
-  // of the previous token when it updates one, so a chain change re-creates the token instead, from
-  // the statuses of the token it replaces.
+  private tokenIsStale(list: OpenId4VcStatusListRecord): boolean {
+    return statusListTokenNearsExpiry(list) || statusListTokenChainDiffers(list.token, this.encodedChain())
+  }
+
+  // Signs a token that carries every revocation of the list, into the record that the caller stores.
+  // Credo keeps the header of the previous token when it updates one, so a chain change re-creates
+  // the token instead, from the statuses of the token it replaces.
   private async publish(
     list: OpenId4VcStatusListRecord,
     newlyRevoked: number[] = [],
@@ -296,7 +320,6 @@ export class StatusListService {
     list.token = token.token
     list.tokenIssuedAt = token.tokenIssuedAt
     list.tokenExpiresAt = token.tokenExpiresAt
-    await this.listRepository().update(this.agent.context, list)
     return list
   }
 
@@ -354,23 +377,56 @@ export class StatusListService {
     coordinates: OpenId4VcStatusListCoordinates,
     change: (entry: OpenId4VcStatusListEntryRecord) => void,
   ): Promise<void> {
-    await this.serialized(coordinates.statusListId, async () => {
-      const entry = await this.findEntry(coordinates)
-      if (!entry) return
-      change(entry)
-      await this.entryRepository().update(this.agent.context, entry)
+    await this.serialized(async () => {
+      try {
+        await this.changeEntry(coordinates, change)
+      } catch (error) {
+        if (!(error instanceof RecordNotFoundError)) throw error
+      }
     })
+  }
+
+  private async changeEntry(
+    coordinates: OpenId4VcStatusListCoordinates,
+    change: (entry: OpenId4VcStatusListEntryRecord) => void,
+  ): Promise<void> {
+    const id = OpenId4VcStatusListEntryRecord.idFor(coordinates.statusListId, coordinates.statusListIndex)
+    await this.lockedUpdate(this.entryRepository(), id, async entry => {
+      change(entry)
+      return entry
+    })
+  }
+
+  private async changeList(
+    statusListId: string,
+    change: (list: OpenId4VcStatusListRecord) => Promise<OpenId4VcStatusListRecord | false>,
+  ): Promise<OpenId4VcStatusListRecord | undefined> {
+    try {
+      return await this.lockedUpdate(this.listRepository(), statusListId, change)
+    } catch (error) {
+      throw error instanceof RecordNotFoundError ? unknownStatusList(statusListId) : error
+    }
+  }
+
+  // On Postgres, the lock of the wallet keeps every instance apart. SQLite fails the reads of other
+  // sessions during a transaction, so it keeps the plain write.
+  private async lockedUpdate<T extends BaseRecord>(
+    repository: Repository<T>,
+    id: string,
+    change: (record: T) => Promise<T | false>,
+  ): Promise<T | undefined> {
+    if (isPostgresWallet(this.agent)) {
+      return repository.updateByIdWithLock(this.agent.context, id, change)
+    }
+    const changed = await change(await repository.getById(this.agent.context, id))
+    if (changed === false) return undefined
+    await repository.update(this.agent.context, changed)
+    return changed
   }
 
   private async getList(statusListId: string): Promise<OpenId4VcStatusListRecord> {
     const list = await this.listRepository().findById(this.agent.context, statusListId)
-    if (!list) {
-      throw new AdminApiError(
-        AdminApiErrorCode.UnknownId,
-        NOT_FOUND,
-        `no status list with id "${statusListId}"`,
-      )
-    }
+    if (!list) throw unknownStatusList(statusListId)
     return list
   }
 
@@ -387,17 +443,9 @@ export class StatusListService {
     return this.entryRepository().findByQuery(this.agent.context, { statusListId })
   }
 
-  private serialized<T>(statusListId: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.queues.get(statusListId) ?? Promise.resolve()
-    const next = previous.then(task, task)
-    const settled = next.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.queues.set(statusListId, settled)
-    settled.then(() => {
-      if (this.queues.get(statusListId) === settled) this.queues.delete(statusListId)
-    })
+  private serialized<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.writes.catch(() => undefined).then(task)
+    this.writes = next
     return next
   }
 
@@ -421,6 +469,10 @@ export class StatusListService {
   private entryRepository(): OpenId4VcStatusListEntryRepository {
     return this.agent.context.dependencyManager.resolve(OpenId4VcStatusListEntryRepository)
   }
+}
+
+function unknownStatusList(statusListId: string): AdminApiError {
+  return new AdminApiError(AdminApiErrorCode.UnknownId, NOT_FOUND, `no status list with id "${statusListId}"`)
 }
 
 function assertIndexInRange(statusListIndex: number, list: OpenId4VcStatusListRecord): void {

@@ -3,7 +3,8 @@ import type { OpenId4VcStatusListRecord } from '../src/storage/StatusListRecord'
 
 import { deflateSync } from 'zlib'
 
-import { RecordDuplicateError } from '@credo-ts/core'
+import { AskarModuleConfig } from '@credo-ts/askar'
+import { RecordDuplicateError, RecordNotFoundError } from '@credo-ts/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiErrorCode } from '@verana-labs/vs-agent-sdk'
@@ -51,24 +52,71 @@ function encodedStatusList(size: number, revoked: number[]): { bits: number; lst
 
 /**
  * In-memory stand-ins for the two repositories, keyed like askar: a duplicate id refuses the save, and
- * a record travels by copy, so a write the store refused leaves no trace in it.
+ * a record travels by copy, so a write the store refused leaves no trace in it. Like the Postgres lock of
+ * askar, `updateByIdWithLock` runs one callback at a time for the whole wallet, and a direct update of
+ * the locked record never ends. `pauseNextRead` holds the next read of a record after it took its copy.
  */
 function repositories() {
   const lists = new Map<string, OpenId4VcStatusListRecord>()
   const entries = new Map<string, OpenId4VcStatusListEntryRecord>()
   const copy = <T extends object>(record: T): T =>
     Object.assign(Object.create(Object.getPrototypeOf(record)), record)
+  let wallet: Promise<unknown> = Promise.resolve()
+  const locked = new Set<string>()
+  const paused = new Map<string, Promise<void>>()
+  const read = async <T extends { id: string }>(store: Map<string, T>, id: string): Promise<T> => {
+    const record = store.get(id)
+    if (!record) throw new RecordNotFoundError(`no ${id}`, { recordType: 'x' })
+    const snapshot = copy(record)
+    const pause = paused.get(id)
+    paused.delete(id)
+    await pause
+    return snapshot
+  }
+  const pauseNextRead = (id: string) => {
+    let release = () => {}
+    paused.set(
+      id,
+      new Promise<void>(resolve => {
+        release = resolve
+      }),
+    )
+    return release
+  }
   const repositoryOf = <T extends { id: string }>(store: Map<string, T>) => ({
     save: vi.fn(async (_context: unknown, record: T) => {
       if (store.has(record.id)) throw new RecordDuplicateError(`duplicate ${record.id}`, { recordType: 'x' })
       store.set(record.id, copy(record))
     }),
     update: vi.fn(async (_context: unknown, record: T) => {
+      if (locked.has(record.id)) throw new Error('the record is locked: this write never ends')
       store.set(record.id, copy(record))
     }),
+    updateByIdWithLock: vi.fn(
+      (_context: unknown, id: string, change: (record: T) => Promise<T | false>): Promise<T | undefined> => {
+        const run = wallet.then(async () => {
+          const record = await read(store, id)
+          locked.add(id)
+          try {
+            const changed = await change(record)
+            if (changed === false) return undefined
+            store.set(id, copy(changed))
+            return changed
+          } finally {
+            locked.delete(id)
+          }
+        })
+        wallet = run.catch(() => undefined)
+        return run
+      },
+    ),
     delete: vi.fn(async (_context: unknown, record: T) => {
       store.delete(record.id)
     }),
+    deleteById: vi.fn(async (_context: unknown, id: string) => {
+      if (!store.delete(id)) throw new RecordNotFoundError(`no ${id}`, { recordType: 'x' })
+    }),
+    getById: vi.fn(async (_context: unknown, id: string) => read(store, id)),
     findById: vi.fn(async (_context: unknown, id: string) => {
       const record = store.get(id)
       return record ? copy(record) : null
@@ -82,7 +130,13 @@ function repositories() {
         .map(copy),
     ),
   })
-  return { lists, entries, listRepository: repositoryOf(lists), entryRepository: repositoryOf(entries) }
+  return {
+    lists,
+    entries,
+    pauseNextRead,
+    listRepository: repositoryOf(lists),
+    entryRepository: repositoryOf(entries),
+  }
 }
 
 /** Credo's Token Status List API, reduced to what the service reads back: header, sub, iat, exp, ttl, statuses. */
@@ -151,7 +205,7 @@ function issuer(leaf = leafCertificate) {
   }
 }
 
-function service(stores = repositories(), api = tokenStatusListApi()) {
+function service(stores = repositories(), api = tokenStatusListApi(), database = 'sqlite') {
   const agent = {
     context: {
       dependencyManager: {
@@ -163,6 +217,12 @@ function service(stores = repositories(), api = tokenStatusListApi()) {
       },
     },
     tokenStatusList: api,
+    dependencyManager: {
+      resolve: (token: unknown) => {
+        if (token === AskarModuleConfig) return { store: { database: { type: database } } }
+        throw new Error('unexpected dependency')
+      },
+    },
   }
   const statusLists = new StatusListService(agent as never, issuerOptions())
   const signer = issuer()
@@ -450,6 +510,72 @@ describe('StatusListService', () => {
       'rejected',
       'fulfilled',
     ])
+  })
+
+  describe('on Postgres', () => {
+    const stale = (list: OpenId4VcStatusListRecord) => {
+      const issuedAt = new Date(Date.now() - (STATUS_LIST_TOKEN_LIFETIME_SECONDS / 2 + 1) * 1_000)
+      list.tokenIssuedAt = issuedAt.toISOString()
+      list.tokenExpiresAt = new Date(
+        issuedAt.getTime() + STATUS_LIST_TOKEN_LIFETIME_SECONDS * 1_000,
+      ).toISOString()
+    }
+
+    it('writes the token through the lock and never updates the locked list directly', async () => {
+      const { statusLists, stores } = service(repositories(), tokenStatusListApi(), 'postgres')
+      const list = await statusLists.createStatusList({ size: 1_024 })
+      await statusLists.bindIndex({ statusListId: list.id, statusListIndex: 5 })
+
+      const revoked = await statusLists.revokeCredential({ statusListId: list.id, statusListIndex: 5 })
+
+      expect(stores.listRepository.updateByIdWithLock).toHaveBeenCalledOnce()
+      expect(stores.listRepository.update).not.toHaveBeenCalled()
+      expect(stores.entryRepository.update).not.toHaveBeenCalled()
+      expect(revokedIndexes(stores.lists.get(list.id)?.token ?? '')).toEqual([5])
+      expect(stores.entries.get(`${list.id}#5`)?.revokedAt).toBe(revoked.revokedAt.toISOString())
+    })
+
+    it('does not sign again a token that another instance re-signed while this one waited for the lock', async () => {
+      const stores = repositories()
+      const { statusLists, api } = service(stores, tokenStatusListApi(), 'postgres')
+      const list = await statusLists.createStatusList({ size: 1_024 })
+      const stored = stores.lists.get(list.id)
+      if (!stored) throw new Error('list not stored')
+      const fresh = { ...stored }
+      stale(stored)
+      const lockList = stores.listRepository.updateByIdWithLock.getMockImplementation()
+      stores.listRepository.updateByIdWithLock.mockImplementationOnce(async (...args) => {
+        Object.assign(stored, fresh)
+        return lockList?.(...args)
+      })
+
+      const served = await statusLists.getStatusListToken(list.id)
+
+      expect(api.updateTokenStatusList).not.toHaveBeenCalled()
+      expect(served).toBe(fresh.token)
+    })
+
+    it('keeps the revocation of a binding that a credential request of another instance read before it', async () => {
+      const stores = repositories()
+      const first = service(stores, tokenStatusListApi(), 'postgres').statusLists
+      const second = service(stores, tokenStatusListApi(), 'postgres').statusLists
+      const list = await first.createStatusList({ size: 1_024 })
+      const coordinates = { statusListId: list.id, statusListIndex: 4 }
+      await first.bindIndex(coordinates)
+      const expiresAt = new Date('2027-01-01T00:00:00.000Z')
+
+      const release = stores.pauseNextRead(`${list.id}#4`)
+      const issuance = second.recordIssuance(coordinates, expiresAt)
+      const revocation = first.revokeCredential(coordinates)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      release()
+      const [, revoked] = await Promise.all([issuance, revocation])
+
+      expect(stores.entries.get(`${list.id}#4`)).toMatchObject({
+        expiresAt: expiresAt.toISOString(),
+        revokedAt: revoked.revokedAt.toISOString(),
+      })
+    })
   })
 })
 
