@@ -6,7 +6,7 @@ import { inflateSync } from 'zlib'
 
 import { Jwt, RecordDuplicateError, RecordNotFoundError, utils } from '@credo-ts/core'
 import { Inject, Injectable } from '@nestjs/common'
-import { AdminApiError, AdminApiErrorCode } from '@verana-labs/vs-agent-sdk'
+import { AdminApiError, AdminApiErrorCode, isPostgresWallet } from '@verana-labs/vs-agent-sdk'
 
 import { statusListUri } from '../config'
 import {
@@ -408,14 +408,14 @@ export class StatusListService {
     }
   }
 
-  // Per the conformance rule on replicas, the lock of the wallet keeps every instance apart on
-  // Postgres. SQLite fails the reads of other sessions during a transaction, so it keeps the plain write.
+  // On Postgres, the lock of the wallet keeps every instance apart. SQLite fails the reads of other
+  // sessions during a transaction, so it keeps the plain write.
   private async lockedUpdate<T extends BaseRecord>(
     repository: Repository<T>,
     id: string,
     change: (record: T) => Promise<T | false>,
   ): Promise<T | undefined> {
-    if (this.agent.modules.askar.config.store.database?.type === 'postgres') {
+    if (isPostgresWallet(this.agent)) {
       return repository.updateByIdWithLock(this.agent.context, id, change)
     }
     const changed = await change(await repository.getById(this.agent.context, id))

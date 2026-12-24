@@ -3,6 +3,7 @@ import type { OpenId4VcStatusListRecord } from '../src/storage/StatusListRecord'
 
 import { deflateSync } from 'zlib'
 
+import { AskarModuleConfig } from '@credo-ts/askar'
 import { RecordDuplicateError, RecordNotFoundError } from '@credo-ts/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -216,7 +217,12 @@ function service(stores = repositories(), api = tokenStatusListApi(), database =
       },
     },
     tokenStatusList: api,
-    modules: { askar: { config: { store: { database: { type: database } } } } },
+    dependencyManager: {
+      resolve: (token: unknown) => {
+        if (token === AskarModuleConfig) return { store: { database: { type: database } } }
+        throw new Error('unexpected dependency')
+      },
+    },
   }
   const statusLists = new StatusListService(agent as never, issuerOptions())
   const signer = issuer()
