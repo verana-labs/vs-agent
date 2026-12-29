@@ -5,7 +5,6 @@ import {
   AnonCredsSchema,
   AnonCredsSchemaRepository,
 } from '@credo-ts/anoncreds'
-import { AskarModuleConfig } from '@credo-ts/askar'
 import {
   EventEmitter,
   GenericRecord,
@@ -25,6 +24,7 @@ import {
   deleteTailsFile,
   fetchJson,
   findAttestedResource,
+  isPostgresWallet,
   saveAttestedResource,
   VsAgent,
 } from '@verana-labs/vs-agent-sdk'
@@ -309,7 +309,7 @@ export class CredentialTypesService {
       }
     }
 
-    if (agent.dependencyManager.resolve(AskarModuleConfig).store?.database?.type === 'postgres') {
+    if (isPostgresWallet(agent)) {
       const repository = new Repository(
         GenericRecord,
         agent.dependencyManager.resolve<StorageService<GenericRecord>>(InjectionSymbols.StorageService),
