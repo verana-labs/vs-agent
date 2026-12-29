@@ -260,8 +260,9 @@ export class StatusListService {
             `no offer bound index ${statusListIndex} on status list "${statusListId}"`,
           )
         }
-        // A second call changes nothing, and answers the revocation it already published.
-        if (entry.revokedAt) {
+        // A second call changes nothing, and answers the revocation it already published. An entry
+        // marked as revoked whose index is not in the token is a lost revocation: publish it again.
+        if (entry.revokedAt && statusListTokenRevokedIndexes(list.token).includes(statusListIndex)) {
           revokedAt = entry.revokedAt
           return false
         }

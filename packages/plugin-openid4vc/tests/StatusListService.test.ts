@@ -362,6 +362,25 @@ describe('StatusListService', () => {
       expect(stores.lists.get(list.id)?.token).toBe(token)
     })
 
+    it('publishes again a revocation that the entry has and the token lost', async () => {
+      const { statusLists, stores, api } = service()
+      const list = await statusLists.createStatusList({ size: 1_024 })
+      await statusLists.bindIndex({ statusListId: list.id, statusListIndex: 5 })
+      const tokenBefore = stores.lists.get(list.id)?.token ?? ''
+      await statusLists.revokeCredential({ statusListId: list.id, statusListIndex: 5 })
+      const stored = stores.lists.get(list.id)
+      if (stored) stored.token = tokenBefore
+      expect(revokedIndexes(stores.lists.get(list.id)?.token ?? '')).toEqual([])
+
+      const again = await statusLists.revokeCredential({ statusListId: list.id, statusListIndex: 5 })
+
+      const repaired = stores.lists.get(list.id)
+      expect(api.updateTokenStatusList).toHaveBeenCalledTimes(2)
+      expect(revokedIndexes(repaired?.token ?? '')).toEqual([5])
+      expect(again.revokedAt).toEqual(new Date(repaired?.tokenIssuedAt ?? 0))
+      expect(stores.entries.get(`${list.id}#5`)?.revokedAt).toBe(repaired?.tokenIssuedAt)
+    })
+
     it('refuses an unknown list, an index out of range, and an index that no offer bound', async () => {
       const { statusLists, api } = service()
       const list = await statusLists.createStatusList({ size: 1_024 })
