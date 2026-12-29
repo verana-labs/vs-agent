@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.1](https://github.com/verana-labs/vs-agent/compare/v2.1.0...v2.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **openid4vc:** run the changes of a status list of a wallet one at a time ([#910](https://github.com/verana-labs/vs-agent/issues/910)) ([68c7c1e](https://github.com/verana-labs/vs-agent/commit/68c7c1e7cf8553c573f50edb9e73d4c814c51e7d))
+* **vs-agent:** run the AnonCreds revocations of a wallet one at a time ([#908](https://github.com/verana-labs/vs-agent/issues/908)) ([5d2939c](https://github.com/verana-labs/vs-agent/commit/5d2939c64e683592ae0bfce70b72a3bd09ccfd89))
+* **vt-flow:** keep the flow when the VS-CONN-VS exemption check cannot run ([#905](https://github.com/verana-labs/vs-agent/issues/905)) ([94406d8](https://github.com/verana-labs/vs-agent/commit/94406d820c4417c0fd6dbea30b19da8e29baf7a9))
+
 ## [2.1.0](https://github.com/verana-labs/vs-agent/compare/v2.0.0...v2.1.0) (2026-12-18)
 
 
