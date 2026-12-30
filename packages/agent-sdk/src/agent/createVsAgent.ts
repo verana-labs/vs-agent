@@ -1,6 +1,5 @@
 import type { DidCommFeatureQueryOptions } from '@credo-ts/didcomm'
 
-import { AskarModuleConfigStoreOptions } from '@credo-ts/askar'
 import { AgentDependencies, InitConfig, LogLevel } from '@credo-ts/core'
 
 import { AnonCredsTrustService } from '../blockchain/AnonCredsTrustService'
@@ -25,12 +24,10 @@ type PluginModules<T extends Plugin[]> = MergePluginModules<T> & BaseAgentModule
 export interface CreateVsAgentOptions<T extends Plugin[]> {
   plugins: T
   config?: Partial<InitConfig>
-  walletConfig?: AskarModuleConfigStoreOptions
   endpoints?: string[]
   did?: string
   publicApiBaseUrl: string
   adminApiServiceEndpoint?: string
-  autoUpdateStorageOnStartup?: boolean
   dependencies: AgentDependencies
   logLevel?: LogLevel
   veranaChain?: VeranaChainService
@@ -50,7 +47,7 @@ export interface CreateVsAgentOptions<T extends Plugin[]> {
  * @example
  * // Base DIDComm agent
  * const agent = createVsAgent({
- *   plugins: [setupBaseDidComm({ walletConfig, publicApiBaseUrl, endpoints })],
+ *   plugins: [setupBaseDidComm({ publicApiBaseUrl, endpoints })],
  *   publicApiBaseUrl,
  *   dependencies: agentDependencies,
  * })
@@ -59,7 +56,7 @@ export interface CreateVsAgentOptions<T extends Plugin[]> {
  * // Full-featured agent with optional plugins
  * const agent = createVsAgent({
  *   plugins: [
- *     setupBaseDidComm({ walletConfig, publicApiBaseUrl, endpoints }),
+ *     setupBaseDidComm({ publicApiBaseUrl, endpoints }),
  *     setupChatProtocols(),   // from @verana-labs/vs-agent-plugin-chat
  *     setupMrtdProtocol(),    // from @verana-labs/vs-agent-plugin-mrtd
  *   ],
@@ -76,10 +73,7 @@ export function createVsAgent<T extends Plugin[]>(
   ) as PluginModules<T>
 
   return new VsAgent<PluginModules<T>>({
-    config: {
-      ...options.config,
-      autoUpdateStorageOnStartup: options.autoUpdateStorageOnStartup,
-    },
+    config: { ...options.config },
     modules: mergedModules,
     dependencies: options.dependencies,
     did: options.did,

@@ -105,6 +105,26 @@
       }
     },
     {
+      "includes": ["apps/vs-agent/src/**", "!apps/vs-agent/src/installation/drizzle.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/**"],
+                    "message": "Import drizzle-orm from src/installation/drizzle.ts: it loads the one copy that credo uses."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "**/*.test.ts",
         "**/*.spec.ts",

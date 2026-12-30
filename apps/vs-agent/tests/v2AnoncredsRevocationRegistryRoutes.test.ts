@@ -1,7 +1,6 @@
 import type { INestApplication } from '@nestjs/common'
 
 import { AnonCredsRevocationRegistryDefinitionRepository } from '@credo-ts/anoncreds'
-import { AskarModuleConfig } from '@credo-ts/askar'
 import { EventEmitter, GenericRecord, InjectionSymbols } from '@credo-ts/core'
 import { WebVhAnonCredsRegistry } from '@credo-ts/webvh/anoncreds'
 import { HttpStatus, ValidationPipe, VersioningType } from '@nestjs/common'
@@ -459,14 +458,12 @@ describe('CredentialTypesService revokeCredential', () => {
     }),
   }
 
-  let database: 'postgres' | 'sqlite'
   const agent = {
     context: {},
     modules: { anoncreds },
     genericRecords,
     dependencyManager: {
       resolve: vi.fn(token => {
-        if (token === AskarModuleConfig) return { store: { database: { type: database } } }
         if (token === InjectionSymbols.StorageService) return storage
         if (token === EventEmitter) return { emit: vi.fn() }
         return {}
@@ -490,14 +487,13 @@ describe('CredentialTypesService revokeCredential', () => {
     statusLists = new Map([[firstList, []]])
     lists = 0
     locked = false
-    database = 'postgres'
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('on Postgres writes the link through the row lock and never updates the locked record directly', async () => {
+  it('writes the link through the row lock and never updates the locked record directly', async () => {
     await expect(revoke(5)).resolves.toEqual({ timestamp: 1700000001 })
 
     expect(storage.updateByIdWithLock).toHaveBeenCalledOnce()
@@ -507,8 +503,6 @@ describe('CredentialTypesService revokeCredential', () => {
   })
 
   it('runs two concurrent revocations one after the other, so the last list holds both', async () => {
-    database = 'sqlite'
-
     await Promise.all([revoke(3), revoke(7)])
 
     expect(links()).toHaveLength(3)

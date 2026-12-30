@@ -16,6 +16,10 @@ catalog:
   '@credo-ts/didcomm-reactions': 0.2.0
   '@credo-ts/didcomm-receipts': 0.2.0
   '@credo-ts/didcomm-user-profile': 0.2.0
+  '@credo-ts/drizzle-storage': 0.8.0-alpha-20261216182728
   '@credo-ts/node': 0.8.0-alpha-20261216182728
   '@credo-ts/openid4vc': 0.8.0-alpha-20261216182728
+  '@credo-ts/tenants': 0.8.0-alpha-20261216182728
   '@credo-ts/webvh': 0.8.0-alpha-20261216182728
+  drizzle-orm: ^0.45.4
+  zod: ^4.6.7

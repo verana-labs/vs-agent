@@ -1,12 +1,12 @@
 import type { OpenId4VcAgent, OpenId4VcPluginOptions } from '../types'
 import type { SigningCertificateHandle } from './CertificateService'
-import type { BaseRecord, Repository, TokenStatusListApi, X509Certificate } from '@credo-ts/core'
+import type { TokenStatusListApi, X509Certificate } from '@credo-ts/core'
 
 import { inflateSync } from 'zlib'
 
 import { Jwt, RecordDuplicateError, RecordNotFoundError, utils } from '@credo-ts/core'
 import { Inject, Injectable } from '@nestjs/common'
-import { AdminApiError, AdminApiErrorCode, isPostgresWallet } from '@verana-labs/vs-agent-sdk'
+import { AdminApiError, AdminApiErrorCode } from '@verana-labs/vs-agent-sdk'
 
 import { statusListUri } from '../config'
 import {
@@ -392,7 +392,7 @@ export class StatusListService {
     change: (entry: OpenId4VcStatusListEntryRecord) => void,
   ): Promise<void> {
     const id = OpenId4VcStatusListEntryRecord.idFor(coordinates.statusListId, coordinates.statusListIndex)
-    await this.lockedUpdate(this.entryRepository(), id, async entry => {
+    await this.entryRepository().updateByIdWithLock(this.agent.context, id, async entry => {
       change(entry)
       return entry
     })
@@ -403,26 +403,10 @@ export class StatusListService {
     change: (list: OpenId4VcStatusListRecord) => Promise<OpenId4VcStatusListRecord | false>,
   ): Promise<OpenId4VcStatusListRecord | undefined> {
     try {
-      return await this.lockedUpdate(this.listRepository(), statusListId, change)
+      return await this.listRepository().updateByIdWithLock(this.agent.context, statusListId, change)
     } catch (error) {
       throw error instanceof RecordNotFoundError ? unknownStatusList(statusListId) : error
     }
-  }
-
-  // On Postgres, the lock of the wallet keeps every instance apart. SQLite fails the reads of other
-  // sessions during a transaction, so it keeps the plain write.
-  private async lockedUpdate<T extends BaseRecord>(
-    repository: Repository<T>,
-    id: string,
-    change: (record: T) => Promise<T | false>,
-  ): Promise<T | undefined> {
-    if (isPostgresWallet(this.agent)) {
-      return repository.updateByIdWithLock(this.agent.context, id, change)
-    }
-    const changed = await change(await repository.getById(this.agent.context, id))
-    if (changed === false) return undefined
-    await repository.update(this.agent.context, changed)
-    return changed
   }
 
   private async getList(statusListId: string): Promise<OpenId4VcStatusListRecord> {
