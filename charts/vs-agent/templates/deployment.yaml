@@ -1,5 +1,8 @@
-{{- if and .Values.openid4vc.config .Values.openid4vc.existingSecret }}
-{{- fail "set either openid4vc.config or openid4vc.existingSecret, not both" }}
+{{- if and .Values.keyEncryptionKey.existingSecret .Values.keyVault.url }}
+{{- fail "set either keyEncryptionKey.existingSecret or keyVault.url, not both" }}
+{{- end }}
+{{- if and (gt (int (default 1 .Values.replicas)) 1) (not .Values.database.host) }}
+{{- fail "replicas > 1 needs database.host: the SQLite store and the sidecar serve one replica only" }}
 {{- end }}
 # Service deployment for the VS Agent
 apiVersion: v1
@@ -34,38 +37,6 @@ spec:
 {{- fail (printf "ingress.type must be ingress or gateway, not %q" $routeType) }}
 {{- end }}
 {{- $gw := .Values.ingress.gateway | default dict }}
-{{- if and (eq $routeType "gateway") .Values.ingress.private.host }}
-{{- fail "ingress.type gateway publishes the public host only: the source-range allow list of the private ingress has no Gateway API equivalent. Leave ingress.private.host empty and reach the admin API from inside the cluster." }}
-{{- end }}
-{{- if and .Values.ingress.private.host .Values.ingress.private.tlsSecret }}
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: private-{{ .Values.name }}
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | default "letsencrypt-prod" }}
-    nginx.ingress.kubernetes.io/enable-cors: "{{ if .Values.adminApiCorsOrigins }}false{{ else }}{{ ne (toString .Values.ingress.private.enableCors) "false" }}{{ end }}"
-    nginx.ingress.kubernetes.io/whitelist-source-range: "{{ .Values.ingress.private.whitelistSourceRange }}"
-spec:
-  ingressClassName: nginx
-  tls:
-    - hosts:
-        - {{ tpl .Values.ingress.private.host . }}
-      secretName: {{ tpl .Values.ingress.private.tlsSecret . }}
-  rules:
-    - host: {{ tpl .Values.ingress.private.host . }}
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                 name: {{ .Values.name }}
-                 port:
-                   number: {{ .Values.adminPort }}
-{{- end }}
----
 {{- if eq $routeType "gateway" }}
 # Gateway API route, for a cluster served by a Gateway instead of ingress-nginx.
 # The Gateway listener named here terminates TLS, so ingress.tlsSecret and the
@@ -168,7 +139,7 @@ spec:
 # This StatefulSet manages the deployment of the VS Agent service
 # It includes the agent container and the PostgreSQL database (if enabled)
 # The StatefulSet ensures that the agent service is deployed with a stable identity and persistent storage
-# The agent service is configured with environment variables for the public base URL, the public DID method, the Verana network and the Admin API
+# The agent service is configured with environment variables for the tenancy, the key custody and the store
 # The PostgreSQL database is configured with environment variables for the user and password
 apiVersion: apps/v1
 kind: StatefulSet
@@ -192,73 +163,46 @@ spec:
             image: {{ .Values.image.repository | default "veranalabs/vs-agent" }}:{{ .Values.image.tag | default .Chart.Version }}
             imagePullPolicy: Always
             env:
-            {{- if .Values.eventsWebhookUrl }}
-            - name: EVENTS_WEBHOOK_URL
-              value: {{ tpl .Values.eventsWebhookUrl . | quote }}
+            - name: TENANCY
+              value: {{ .Values.tenancy | default "single" | quote }}
+            {{- if .Values.tenantDomain }}
+            - name: TENANT_DOMAIN
+              value: {{ tpl .Values.tenantDomain . | quote }}
             {{- end }}
-            {{- if hasKey .Values "enablePublicApiSwagger" }}
-            - name: ENABLE_PUBLIC_API_SWAGGER
-              value: {{ .Values.enablePublicApiSwagger | quote }}
+            - name: ADMIN_API_PORT
+              value: {{ .Values.adminPort | quote }}
+            - name: PUBLIC_API_PORT
+              value: {{ .Values.didcommPort | quote }}
+            {{- with .Values.keyEncryptionKey.existingSecret }}
+            - name: KEY_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.keyEncryptionKey.secretKey | default "KEY_ENCRYPTION_KEY" }}
             {{- end }}
-            - name: PUBLIC_API_BASE_URL
-              value: "https://{{ tpl .Values.ingress.host . }}"
-            - name: AGENT_PUBLIC_DID_METHOD
-              value: {{ default "webvh" .Values.publicDidMethod | quote }}
-            {{- if .Values.veranaCorporationId }}
-            - name: VERANA_CORPORATION_ID
-              value: {{ .Values.veranaCorporationId | quote }}
+            {{- if .Values.keyVault.url }}
+            - name: KEY_VAULT_URL
+              value: {{ .Values.keyVault.url | quote }}
+            - name: KEY_VAULT_TYPE
+              value: {{ required "keyVault.type is needed with keyVault.url" .Values.keyVault.type | quote }}
             {{- end }}
-            {{- if .Values.veranaRpcEndpointUrl }}
-            - name: VERANA_RPC_ENDPOINT_URL
-              value: {{ tpl .Values.veranaRpcEndpointUrl . | quote }}
+            {{- with .Values.keyVault.tokenSecret }}
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.keyVault.tokenSecretKey | default "VAULT_TOKEN" }}
             {{- end }}
-            {{- if .Values.veranaIndexerBaseUrl }}
-            - name: VERANA_INDEXER_BASE_URL
-              value: {{ tpl .Values.veranaIndexerBaseUrl . | quote }}
-            {{- end }}
-            {{- if .Values.veranaChainId }}
-            - name: VERANA_CHAIN_ID
-              value: {{ .Values.veranaChainId | quote }}
-            {{- end }}
-            - name: AGENT_MODE
-              value: {{ .Values.agentMode | default "standalone" | quote }}
-            {{- if .Values.trustedEcsEcosystemDids }}
-            - name: TRUSTED_ECS_ECOSYSTEM_DIDS
-              value: {{ .Values.trustedEcsEcosystemDids | quote }}
-            {{- end }}
-            {{- if .Values.delegatedParentVsDid }}
-            - name: AGENT_DELEGATED_PARENT_VS_DID
-              value: {{ .Values.delegatedParentVsDid | quote }}
-            {{- end }}
-            {{- if .Values.unsafeSkipOwnAuthorization }}
-            - name: AGENT_UNSAFE_SKIP_OWN_AUTHORIZATION
-              value: "true"
-            {{- end }}
-            - name: ADMIN_API_AUTH_MODE
-              value: {{ .Values.adminApiAuthMode | default "internal" | quote }}
-            {{- if .Values.adminApiPublicUrl }}
-            - name: ADMIN_API_PUBLIC_URL
-              value: {{ tpl .Values.adminApiPublicUrl . | quote }}
-            {{- end }}
-            {{- if .Values.adminApiTrustedNetworks }}
-            - name: ADMIN_API_TRUSTED_NETWORKS
-              value: {{ .Values.adminApiTrustedNetworks | quote }}
-            {{- end }}
-            {{- if .Values.adminApiCorporationAllowedAccounts }}
-            - name: ADMIN_API_CORPORATION_ALLOWED_ACCOUNTS
-              value: {{ .Values.adminApiCorporationAllowedAccounts | quote }}
-            {{- end }}
-            {{- if .Values.adminApiCorsOrigins }}
-            - name: ADMIN_API_CORS_ORIGINS
-              value: {{ .Values.adminApiCorsOrigins | quote }}
-            {{- end }}
-            {{- if or .Values.openid4vc.config .Values.openid4vc.existingSecret }}
-            - name: OID4VC_CONFIG_FILE_LOCATION
-              value: "/run/config/openid4vc/openid4vc.json"
-            {{- if .Values.openid4vc.config }}
-            - name: OID4VC_CONFIG_CHECKSUM
-              value: {{ sha256sum .Values.openid4vc.config | quote }}
-            {{- end }}
+            {{- if or .Values.database.host .Values.database.enabled }}
+            - name: POSTGRES_HOST
+              value: {{ .Values.database.host | default "localhost:5432" | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.database.user | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretPwdKey | default "POSTGRES_PASSWORD" }}
             {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . | nindent 12 }}
@@ -272,21 +216,21 @@ spec:
             {{- end }}
             startupProbe:
               httpGet:
-                path: /v2/agent/health/live
+                path: /v5/health/live
                 port: {{ .Values.adminPort }}
               periodSeconds: 10
               timeoutSeconds: 5
               failureThreshold: 60
             livenessProbe:
               httpGet:
-                path: /v2/agent/health/live
+                path: /v5/health/live
                 port: {{ .Values.adminPort }}
               periodSeconds: 60
               timeoutSeconds: 5
               failureThreshold: 2
             readinessProbe:
               httpGet:
-                path: /v2/agent/health/ready
+                path: /v5/health/ready
                 port: {{ .Values.adminPort }}
               periodSeconds: 15
               timeoutSeconds: 5
@@ -294,11 +238,6 @@ spec:
             volumeMounts:
             - name: {{ .Values.name }}-vsa-pv
               mountPath: /root/.afj
-            {{- if or .Values.openid4vc.config .Values.openid4vc.existingSecret }}
-            - name: {{ .Values.name }}-openid4vc-config
-              mountPath: /run/config/openid4vc
-              readOnly: true
-            {{- end }}
         {{- if .Values.database.enabled }}
          -  name: postgres
             image: postgres:15.2
@@ -344,15 +283,6 @@ spec:
          - name: {{ .Values.name }}-vsa-pv
            persistentVolumeClaim:
              claimName: {{ .Values.name }}-vsa-pv
-        {{- if .Values.openid4vc.existingSecret }}
-         - name: {{ .Values.name }}-openid4vc-config
-           secret:
-             secretName: {{ .Values.openid4vc.existingSecret }}
-        {{- else if .Values.openid4vc.config }}
-         - name: {{ .Values.name }}-openid4vc-config
-           configMap:
-             name: {{ .Values.name }}-openid4vc-config
-        {{- end }}
         {{- if .Values.database.enabled }}
          - name: {{ .Values.name }}-pg-pv-main
            persistentVolumeClaim:

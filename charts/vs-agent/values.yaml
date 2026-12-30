@@ -10,35 +10,22 @@ replicas: 1 # Number of replicas for the VS Agent service
 enableServiceLinks: false
 
 # Ports
-adminPort: 3000 # adminPort is the port for the Agent Admin API
-didcommPort: 3001 # Port for DIDComm
+adminPort: 3000 # ADMIN_API_PORT: the internal health listener of /v5/health/live and /v5/health/ready
+didcommPort: 3001 # PUBLIC_API_PORT: the public interface, where the Host header selects the tenant
 
-# Admin API authentication
-adminApiAuthMode: "internal" # Single value: internal (403 for every external request) or corporation (external callers with ADR-036 auth + allowlist)
-adminApiPublicUrl: "" # Public https origin where external callers reach the Admin API, required when adminApiAuthMode is corporation (e.g. "https://admin.{{ .Values.global.domain }}")
-adminApiTrustedNetworks: "" # Comma-separated CIDR blocks served without authentication (default 127.0.0.0/8,::1/128). Keep public proxy/ingress source addresses OUT of these blocks
-adminApiCorporationAllowedAccounts: "" # Comma-separated allowlist of Verana account addresses, required non-empty when adminApiAuthMode is corporation
-adminApiCorsOrigins: "" # Comma-separated browser origins allowed to call the Admin API cross-origin (e.g. "https://app.verana.io"). When set, the private ingress leaves CORS to the agent
+# Installation
+tenancy: single # TENANCY: single or multi
+tenantDomain: "" # TENANT_DOMAIN: required with multi; a tenant prepared with a name gets <name>.<tenantDomain>
 
-# Agent configuration
-eventsWebhookUrl: "" # leave empty to deliver no event
-# enablePublicApiSwagger: true # Enable Swagger documentation for the VS Agent service (its recommended only for development environments)
-publicDidMethod: "webvh"
-
-# Verana network. The agent refuses to start without the first three, and without
-# VERANA_ACCOUNT_MNEMONIC (see "Secrets Management" in the README).
-veranaCorporationId: "" # VPR Corporation.id the agent belongs to (non-negative integer)
-veranaRpcEndpointUrl: "" # e.g. "https://rpc.testnet.verana.network"
-veranaIndexerBaseUrl: "" # e.g. "https://idx.testnet.verana.network"
-veranaChainId: "" # Required for the VS-CONN-VS trust gate
-
-# How the agent obtains its ECS credentials: standalone (default) or delegated
-agentMode: "standalone"
-trustedEcsEcosystemDids: "" # Comma-separated ECS ecosystem DIDs, required when agentMode is standalone
-delegatedParentVsDid: "" # DID of the parent Verifiable Service, required when agentMode is delegated
-
-# DEMO ONLY, not in the spec: mint offers and requests without an own ISSUER or VERIFIER Participant
-unsafeSkipOwnAuthorization: false
+# Custody of the key that encrypts the key store. Give either keyEncryptionKey (single only) or keyVault.
+keyEncryptionKey:
+  existingSecret: "" # Secret that holds KEY_ENCRYPTION_KEY: 32 bytes in base64
+  secretKey: "" # key name in the Secret (default: KEY_ENCRYPTION_KEY)
+keyVault:
+  url: "" # KEY_VAULT_URL: https://<vault>.vault.azure.net/keys/<name> or https://<openbao>/v1/<mount>/keys/<name>
+  type: "" # KEY_VAULT_TYPE: azure or transit; required with url
+  tokenSecret: "" # transit only: Secret that holds VAULT_TOKEN
+  tokenSecretKey: "" # key name in the Secret (default: VAULT_TOKEN)
 
 resources:
   requests:
@@ -52,9 +39,11 @@ image:
   repository: ""
   tag: ""
 
-# DB configuration
+# Store. Without database.host and without the sidecar, the agent keeps its store in SQLite
+# on the volume, which serves one replica only.
 database:
-  enabled: false
+  enabled: false # runs a PostgreSQL sidecar in the pod, for development
+  host: "" # POSTGRES_HOST of an external PostgreSQL, as host or host:port; required for replicas > 1
   existingSecret: ""   # name of a pre-existing Secret containing POSTGRES_PASSWORD
   secretPwdKey: ""     # key name for POSTGRES_PASSWORD in the secret (default: POSTGRES_PASSWORD)
   user: ""             # plain value, injected directly
@@ -69,16 +58,7 @@ database:
       cpu: 500m
       memory: 512Mi
 
-# OpenID4VC. Either config (rendered into a ConfigMap) or existingSecret (a Secret
-# holding openid4vc.json) is mounted read-only where OID4VC_CONFIG_FILE_LOCATION points,
-# which enables the OpenID4VC scope. The JSON must not contain publicApiBaseUrl:
-# the agent injects it from PUBLIC_API_BASE_URL.
-openid4vc:
-  config: "" # openid4vc.json content as a string
-  # name of a Secret holding openid4vc.json; use it for configured signing material instead of config
-  existingSecret: ""
-
-# Enable cors for the VS Agent
+# Public route of the one host of a single tenant installation
 ingress:
   # "ingress" publishes an Ingress and needs an ingress-nginx controller.
   # "gateway" publishes an HTTPRoute instead, for a cluster whose public traffic
@@ -92,18 +72,9 @@ ingress:
     sectionName: "" # HTTPS listener of the Gateway; empty attaches the route to every listener
   host: "{{ .Values.name }}.{{ .Values.global.domain }}"
   tlsSecret: public.{{ .Values.name }}.{{ .Values.global.domain }}-cert
-  clusterIssuer: letsencrypt-prod # cert-manager ClusterIssuer that signs the certificates of both ingresses
+  clusterIssuer: letsencrypt-prod # cert-manager ClusterIssuer that signs the certificate of the ingress
   public:
     enableCors: true
-  # The agent reads the address of each TCP connection. The ingress controller has an
-  # external address. Therefore, the agent rejects these requests with the HTTP status
-  # 403 if adminApiAuthMode is "internal".
-  # Set adminApiAuthMode to "corporation" before you set a host here.
-  private:
-    enableCors: true
-    whitelistSourceRange: "" # e.g. "xxx.xx.xxx.xxx/32"
-    tlsSecret: "private.{{ .Values.name }}.{{ .Values.global.domain }}-cert"
-    host: ""
 
 # Extra environment variables (extensible)
 extraEnv: []
