@@ -38,8 +38,6 @@ Expect ~2-4 min per file on amd64, longer under emulation.
 Each test file boots its **own** stack in `beforeAll` and shares it across that file's assertions.
 Booting is expensive, so prefer adding to an existing file's stack over creating a new file.
 
-- `verana-flow.test.ts` — corporation + ecosystem over the chain, asserted via the indexer
-  WebSocket (`v4/indexer/subscribe`).
 - `onboarding.e2e.test.ts` — the V4 onboarding flow: validation via an OA operator, `0/0` session
   via a separate VSOA account, and the HOLDER Path-1 `TriggerResolver`, asserting the on-chain
   participant and the indexer REST participant fields.
