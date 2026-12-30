@@ -108,7 +108,8 @@ serves one replica only: the chart stops the render when `replicas` is more than
 | `database.storage.storageClassName` | Storage class for the PostgreSQL persistent volume                 | `csi-cinder-classic` |
 
 The user must be allowed to create databases: the agent creates `vs-agent` and `vs-agent-keys` at its first
-start. The agent does not connect over TLS: a PostgreSQL server that requires TLS refuses it.
+start. The agent uses TLS when the server offers it, else plain text, and does not check the certificate of
+the server.
 
 ### Persistent Storage
 

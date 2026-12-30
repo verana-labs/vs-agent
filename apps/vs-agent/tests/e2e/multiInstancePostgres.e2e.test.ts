@@ -127,6 +127,7 @@ afterAll(async () => {
   await Promise.allSettled([postgres?.stop(), openBao?.stop()])
 })
 
+// TODO: test a Postgres that accepts TLS only: the agent starts and the server sees TLS connections.
 describe('VS Agent installation on Postgres', () => {
   it('starts three replicas at once on an empty Postgres, with one installation and one marker', async () => {
     const replicas = await Promise.all([start(multi()), start(multi()), start(multi())])

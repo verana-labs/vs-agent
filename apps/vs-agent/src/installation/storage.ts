@@ -71,14 +71,15 @@ async function openPostgres(
   config: Extract<StoreConfig, { kind: 'postgres' }>,
   logger: BaseLogger,
 ): Promise<InstallationStore> {
-  const connection: ClientConfig = {
+  const server: ClientConfig = {
     host: config.host,
     port: config.port,
     user: config.user,
     password: config.password,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   }
-  await createDatabaseIfMissing({ ...connection, database: 'postgres' }, RECORDS_DATABASE)
+  const ssl = await createDatabaseIfMissing({ ...server, database: 'postgres' }, RECORDS_DATABASE)
+  const connection: ClientConfig = { ...server, ssl }
 
   const pool = new Pool({
     ...connection,
@@ -143,16 +144,40 @@ async function acquireStartupLock(client: Client, logger: BaseLogger): Promise<v
   }
 }
 
-async function createDatabaseIfMissing(connection: ClientConfig, name: string): Promise<void> {
-  const client = new Client(connection)
+// pg gives this error, and no code, when the server answers 'N' to the TLS request.
+const NO_TLS_ON_SERVER = 'The server does not support SSL connections'
+const TLS_WITHOUT_CHECK = { rejectUnauthorized: false }
+
+/**
+ * Connects as `sslmode=prefer` of libpq does, like the key store of Askar: TLS when the server
+ * offers it, without a check of its certificate, else plain text.
+ */
+async function connectPreferringTls(
+  connection: ClientConfig,
+): Promise<{ client: Client; ssl: ClientConfig['ssl'] }> {
+  try {
+    const client = new Client({ ...connection, ssl: TLS_WITHOUT_CHECK })
+    await client.connect()
+    return { client, ssl: TLS_WITHOUT_CHECK }
+  } catch (error) {
+    if ((error as Error).message !== NO_TLS_ON_SERVER) throw error
+  }
+  const client = new Client({ ...connection, ssl: false })
   await client.connect()
+  return { client, ssl: false }
+}
+
+/** Creates the database when it is missing, and gives the TLS option that the server took. */
+async function createDatabaseIfMissing(connection: ClientConfig, name: string): Promise<ClientConfig['ssl']> {
+  const { client, ssl } = await connectPreferringTls(connection)
   try {
     const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name])
-    if (rowCount) return
+    if (rowCount) return ssl
     // Another replica can create it at the same time: Postgres then gives 42P04 or 23505.
     await client.query(`CREATE DATABASE "${name}"`).catch(error => {
       if (!['42P04', '23505'].includes((error as { code?: string }).code ?? '')) throw error
     })
+    return ssl
   } finally {
     await client.end()
   }

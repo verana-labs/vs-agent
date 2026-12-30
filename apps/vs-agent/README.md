@@ -65,7 +65,8 @@ a copy of `KEY_ENCRYPTION_KEY` or of the vault key.
 
 SQLite serves one replica. With PostgreSQL, several replicas can start at the same time: one applies the
 migrations while the others wait.
-The agent does not connect to PostgreSQL over TLS: a server that requires TLS refuses it.
+The agent uses TLS with PostgreSQL when the server offers it, else plain text. It does not check the
+certificate of the server.
 
 - **Azure Key Vault.** The agent signs in with `DefaultAzureCredential`. In production use a managed identity or a
   workload identity, and set `AZURE_TOKEN_CREDENTIALS=prod` so that only those credentials are tried. The
