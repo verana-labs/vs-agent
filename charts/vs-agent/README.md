@@ -52,8 +52,9 @@ which this chart does not publish yet.
 
 ### Key custody
 
-The agent encrypts its key store with one key. Give exactly one of the two sources; the chart stops the render
-when both are set.
+The agent encrypts its key store with one key. Give exactly one of the two sources. The chart stops the render
+when both are set, when `tenancy` is `single` and neither is set, and when `tenancy` is `multi` without
+`keyVault.url` or without `tenantDomain`. The default values set no key, so they do not render.
 
 | Parameter                         | Description | Default |
 | --------------------------------- | ----------- | ------- |
@@ -183,7 +184,8 @@ helm upgrade --install vs-agent ./vs-agent-chart \
 
 ## Usage
 
-1. Update values in your `values.yaml` file as needed.
+1. Update values in your `values.yaml` file as needed. Give at least `keyEncryptionKey.existingSecret` or
+   `keyVault.url`: the chart does not render without a key for the key store.
 2. Install or upgrade the chart using Helm:
 
 ```bash

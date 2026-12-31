@@ -1,3 +1,16 @@
+{{- $tenancy := .Values.tenancy | default "single" }}
+{{- if not (has $tenancy (list "single" "multi")) }}
+{{- fail (printf "tenancy must be single or multi, not %q" $tenancy) }}
+{{- end }}
+{{- if and (eq $tenancy "single") (not .Values.keyEncryptionKey.existingSecret) (not .Values.keyVault.url) }}
+{{- fail "tenancy single needs keyEncryptionKey.existingSecret or keyVault.url: the agent has no key for its key store" }}
+{{- end }}
+{{- if and (eq $tenancy "multi") (not .Values.keyVault.url) }}
+{{- fail "tenancy multi needs keyVault.url: a multi-tenant installation keeps its keys in a vault" }}
+{{- end }}
+{{- if and (eq $tenancy "multi") (not .Values.tenantDomain) }}
+{{- fail "tenancy multi needs tenantDomain: a tenant prepared with a name gets <name>.<tenantDomain>" }}
+{{- end }}
 {{- if and .Values.keyEncryptionKey.existingSecret .Values.keyVault.url }}
 {{- fail "set either keyEncryptionKey.existingSecret or keyVault.url, not both" }}
 {{- end }}
@@ -164,7 +177,7 @@ spec:
             imagePullPolicy: Always
             env:
             - name: TENANCY
-              value: {{ .Values.tenancy | default "single" | quote }}
+              value: {{ $tenancy | quote }}
             {{- if .Values.tenantDomain }}
             - name: TENANT_DOMAIN
               value: {{ tpl .Values.tenantDomain . | quote }}
