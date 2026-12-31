@@ -1,19 +1,9 @@
 import '@openwallet-foundation/askar-nodejs'
 
-import type { AskarModuleConfigStoreOptions } from '@credo-ts/askar'
-import {
-  ConsoleLogger,
-  JsonTransformer,
-  LogLevel,
-  W3cV2DataIntegrityVerifiableCredential,
-} from '@credo-ts/core'
-import { agentDependencies } from '@credo-ts/node'
+import { JsonTransformer, W3cV2DataIntegrityVerifiableCredential } from '@credo-ts/core'
 import { DEFAULT_DATA_INTEGRITY_CRYPTOSUITE, VtFlowModuleConfig } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createVsAgent, type VsAgent } from '../src/agent'
-import { VeranaIndexerService } from '../src/blockchain/VeranaIndexerService'
-import { setupBaseDidComm } from '../src/plugins/setupBaseDidComm'
 import {
   createCredential,
   createPresentation,
@@ -82,43 +72,6 @@ describe('getDataIntegrityCryptosuite', () => {
   it('returns the module default when the vt-flow module is not registered', () => {
     const { agent } = makeAgent()
     expect(getDataIntegrityCryptosuite(agent)).toBe(DEFAULT_DATA_INTEGRITY_CRYPTOSUITE)
-  })
-})
-
-describe('on a VsAgent built with setupBaseDidComm', () => {
-  const publicApiBaseUrl = 'https://agent.example'
-  const walletConfig: AskarModuleConfigStoreOptions = {
-    id: 'data-integrity-cryptosuite-test',
-    key: 'DZ9hPqFWTPxemcGea72C1X1nusqk5wFNLq6QPjwXGqAa',
-    keyDerivationMethod: 'raw',
-    database: { type: 'sqlite', config: { inMemory: true } },
-  }
-  // Module registration happens in the constructor, so the config is reachable without initializing
-  const makeVsAgent = (vtFlow?: { dataIntegrityCryptosuite?: string }) =>
-    createVsAgent({
-      plugins: [
-        setupBaseDidComm({ walletConfig, publicApiBaseUrl, endpoints: ['rxjs:agent.example'], vtFlow }),
-      ],
-      walletConfig,
-      did: DID,
-      dependencies: agentDependencies,
-      publicApiBaseUrl,
-      indexer: new VeranaIndexerService({
-        baseUrl: 'https://indexer.invalid',
-        logger: new ConsoleLogger(LogLevel.Off),
-      }),
-    }) as unknown as VsAgent
-
-  it('resolves the registered VtFlowModuleConfig rather than falling back', () => {
-    const agent = makeVsAgent()
-    expect(agent.context.dependencyManager.isRegistered(VtFlowModuleConfig)).toBe(true)
-    expect(getDataIntegrityCryptosuite(agent)).toBe(DEFAULT_DATA_INTEGRITY_CRYPTOSUITE)
-  })
-
-  it('reads the cryptosuite passed through the vtFlow plugin options', () => {
-    expect(getDataIntegrityCryptosuite(makeVsAgent({ dataIntegrityCryptosuite: CONFIGURED }))).toBe(
-      CONFIGURED,
-    )
   })
 })
 

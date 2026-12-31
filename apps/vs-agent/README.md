@@ -2,6 +2,12 @@
 
 Verifiable Service Agent is a web application that allows to create Verifiable Services.
 
+> **Version 5 in progress ([#936](https://github.com/verana-labs/vs-agent/issues/936)).** The agent of this
+> branch opens its store and key store, serves `/v5/health/live` and `/v5/health/ready` on `ADMIN_API_PORT`, and
+> finds the tenant of each request on `PUBLIC_API_PORT` from its `Host` header. It reads only the variables of
+> [Installation](#installation-tenancy-keys-and-store). The other sections describe the v4 interfaces, which later
+> phases bring back.
+
 ## Configuration
 
 Most configuration of VS Agent is done by environment variables. These variables might be set also in `.env` file in the form of KEY=VALUE (one per line).
@@ -37,32 +43,41 @@ In order to make your agent reachable by other VS agents and user agents like Ho
 
 Besides these parameters, you are likely to use your VS Agent alongside a **controller** app that will be sending messages and also receiving events from it (such as new messages arrived, new connections, etc.). For that purpose, you'll need to set up an `EVENTS_WEBHOOK_URL` for your VS Agent to be able to send WebHooks to it. See the [Events API](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#events-api) of the specification for the envelope and the event catalog.
 
-#### Database access settings
+#### Installation: tenancy, keys and store
 
-These are variables that you are likely to use when going into production, since you don't want to use dummy credentials and also you'll probably want to use external components to improve horizontal scalability.
+| Variable             | Description | Default value |
+| -------------------- | ----------- | ------------- |
+| TENANCY              | `single` or `multi` | single |
+| TENANT_DOMAIN        | Required with `multi`. A tenant prepared with a name gets the host `<name>.<TENANT_DOMAIN>` | none |
+| KEY_ENCRYPTION_KEY   | With `single` and without a vault: the key that encrypts the key store, 32 bytes in base64 (`openssl rand -base64 32`). Never logged | none |
+| KEY_VAULT_URL        | Required with `multi`. The vault key that encrypts the key of the key store: `https://<vault>.vault.azure.net/keys/<name>`, or `https://<host>/v1/<mount>/keys/<name>` for a transit engine. `http` is accepted for `localhost` only | none |
+| KEY_VAULT_TYPE       | `azure` or `transit`. Required with `KEY_VAULT_URL` | none |
+| VAULT_TOKEN          | The token of the transit engine. Required with `KEY_VAULT_TYPE` `transit` | none |
+| POSTGRES_HOST        | PostgreSQL host, as `host` or `host:port`. Unset: SQLite under `<home>/.afj/data` | none |
+| POSTGRES_USER        | PostgreSQL user, allowed to create databases. Required with `POSTGRES_HOST` | none |
+| POSTGRES_PASSWORD    | PostgreSQL password. Required with `POSTGRES_HOST` | none |
+| TAILS_DIRECTORY_PATH | Directory where AnonCreds revocation tails files are stored and served from. Must be on durable storage that survives restarts, and on a shared volume when running multiple instances. | `<home>/.afj/data/tails` |
 
-| Variable                | Description                                                                                                                                                                             | Default value            |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| AGENT_WALLET_ID         | ID for agent wallet                                                                                                                                                                     | test-vs-agent            |
-| AGENT_WALLET_KEY        | Key for agent wallet                                                                                                                                                                    | test-vs-agent            |
-| POSTGRES_HOST           | PosgreSQL database host                                                                                                                                                                 | None (use SQLite)        |
-| POSTGRES_USER           | PosgreSQL database username                                                                                                                                                             | None                     |
-| POSTGRES_PASSWORD       | PosgreSQL database password                                                                                                                                                             | None                     |
-| POSTGRES_ADMIN_USER     | PosgreSQL database admin user                                                                                                                                                           | None                     |
-| POSTGRES_ADMIN_PASSWORD | PosgreSQL database admin password                                                                                                                                                       | None                     |
-| TAILS_DIRECTORY_PATH    | Directory where AnonCreds revocation tails files are stored and served from. Must be on durable storage that survives restarts, and on a shared volume when running multiple instances. | `<home>/.afj/data/tails` |
+The agent keeps two stores: the records, in the database `vs-agent` or in `<home>/.afj/data/vs-agent.db`, and
+the keys, in the database `vs-agent-keys` or in `<home>/.afj/data/wallet/vs-agent-keys/sqlite.db`. It creates them at its first start, and stops when they do
+not belong together or when the key it is given is not the key they were set up with. Back them up together, with
+a copy of `KEY_ENCRYPTION_KEY` or of the vault key.
 
-VS Agent supports two database backends:
+SQLite serves one replica. With PostgreSQL, several replicas can start at the same time: one applies the
+migrations while the others wait.
+The agent uses TLS with PostgreSQL when the server offers it, else plain text. It does not check the
+certificate of the server.
 
-- SQLite: suitable for demos and local testing
-- Postgres: suitable for production environment
+- **Azure Key Vault.** The agent signs in with `DefaultAzureCredential`. In production use a managed identity or a
+  workload identity, and set `AZURE_TOKEN_CREDENTIALS=prod` so that only those credentials are tried. The
+  identity needs the `get`, `create`, `wrapKey` and `unwrapKey` key permissions.
+- **OpenBao or Vault transit.** Create the key beforehand. Give a short-lived token, renewed outside the agent,
+  with a policy limited to that key: `read` on `<mount>/keys/<name>`, and `update` on `<mount>/encrypt/<name>`
+  and `<mount>/decrypt/<name>`.
 
-If you want to use SQLite, you won't need to care about any of these variables: VS Agent will create a local database using `AGENT_WALLET_ID` name and ciphering it using `AGENT_WALLET_KEY`. Usually it is safe to keep the default values, unless you'll want to set up multiple VS Agents in the same computer (in such case, just use different `AGENT_WALLET_ID` for each).
-
-On the other hand, if you go to production, you'll likely want to use a PostgreSQL DB, which will be used as soon as you set `POSTGRES_HOST` environment variable. Make sure to:
-
-- define AGENT_WALLET_ID and AGENT_WALLET_KEY, since the ID will be used as the name of the database that will be used to store VS Agent wallet
-- define the other `POSTGRES_*` parameters, including the ones for administration in case VS Agent wallet's database is not yet created in your Postgres host. You might skip using these parameters if your DBA creates this database beforehand and gives permissions to `POSTGRES_USER`.
+**A new record or a change of a record.** Edit `src/installation/schema/postgres.ts` and `sqlite.ts`, then run
+`pnpm migrations:generate <name>` in `apps/vs-agent`. It writes one migration for each dialect under
+`src/installation/migrations`; commit them with the schema. `pnpm build` copies them next to the code.
 
 #### Debugging/development variables
 
@@ -93,35 +108,13 @@ These are variables that are updated only on specific use cases.
 
 | Variable                               | Description                                                                                                                                                                                                                                      | Default value            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| AGENT_WALLET_KEY_DERIVATION_METHOD     | Wallet key derivation method: ARGON2I_INT, ARGON2_MOD or RAW                                                                                                                                                                                     | ARGON2I_MOD              |
 | MRTD_MASTER_LIST_CSCA_LOCATION              | **Enables the eMRTD verification module**. Location (URL or absolute path) of the CSCA Master List in **LDIF** format When set, VS Agent loads trust anchors at startup and activates ePassport verification capabilities.                       | none                     |
-| AGENT_AUTO_UPDATE_STORAGE_ON_STARTUP   | Toggle automatic storage migration on startup. If true, the agent runs migrations and attempts to make a backup of the wallet on startup                                                                                                         | false                    |
-| AGENT_BACKUP_BEFORE_STORAGE_UPDATE     | Toggle backup before storage update. If true, the agent creates a backup of the wallet using Askar's export before performing storage migrations                                                                                                 | false                    |
 | OID4VC_CONFIG_FILE_LOCATION            | **Enables OpenID4VC**. Location of the OpenID4VC JSON configuration file: a local path, or an `https://` URL that the agent fetches once at startup, following no redirect. When set, the agent refuses to start when it cannot read or validate the file, serves the `/v2/openid4vc` Admin API scope and the public OpenID4VCI and OpenID4VP endpoints. When unset, every `/v2/openid4vc` path answers 404. See [OpenID4VC](#openid4vc).            | none                     |
 | OID4VC_CREDENTIAL_OFFER_EXPIRATION_SECONDS | How long a credential offer stays redeemable, independently of the `ttlSeconds` of the credential: an integer between 60 and 7776000. The agent refuses to start on any other value. | 900 |
 | OID4VC_PRESENTATION_REQUEST_EXPIRATION_SECONDS | How long a presentation request stays valid: an integer between 60 and 7776000. The agent reports it as `expiresAt`, and refuses to start on any other value. | 900 |
 | VS_AGENT_PLUGINS                       | Comma-separated list of plugins to load at startup. Set by the Docker image in production, only override in development. See [Plugin system](#plugin-system) for available values.                                                               | `chat`                   |
 | VS_AGENT_PLUGIN_PACKAGES               | Comma-separated names of the npm packages of external plugins to load at startup, after the built-in ones. The agent refuses to start when one of them cannot be loaded. See [External plugin packages](#external-plugin-packages). | none |
 | VS_AGENT_PLUGIN_DIR                    | Directory the external plugin packages are installed in. It must be inside the directory tree of the agent (`/www` in the Docker image), so that the plugins use the agent's copies of their peer dependencies. | `apps/vs-agent/plugins` |
-
-> **Note about Key derivation method**: By default, we use the strongest ARGON2I_MOD, but since this is the slowest one as well, depending on the security infrastructure you have, you might want to not derive the key at all (use RAW). However, in versions of VS Agent we are going to deprecate this setting, so we recommend to keep the default setting to make migration process easier.
-
-> **Note about storage update and backup**: When migrating a wallet from SQLite to Postgres and restoring it in VS Agent with a new (sanitized) profile name, the agent may attempt to run a storage migration and create a backup of the Postgres wallet. Askar currently does not support exporting non‑SQLite wallets, so the default backup behaviour will cause a fatal error. To avoid this, set AGENT_AUTO_UPDATE_STORAGE_ON_STARTUP=false and/or AGENT_BACKUP_BEFORE_STORAGE_UPDATE=false in your environment. This disables the automatic update and backup features and allows the agent to start successfully with the migrated wallet.
-
-#### Upgrading from 1.2.x
-
-These variables were renamed. Until 3.0.0 the agent still reads the old name, copies it to the new one when the new one is unset, and warns at startup.
-
-| Old name | New name |
-| -------- | -------- |
-| AGENT_PORT | PUBLIC_API_PORT |
-| ADMIN_PORT | ADMIN_API_PORT |
-| ADMIN_LOG_LEVEL | ADMIN_API_LOG_LEVEL |
-| MASTER_LIST_CSCA_LOCATION | MRTD_MASTER_LIST_CSCA_LOCATION |
-
-These variables are gone. The agent warns at startup when it still finds one: `AGENT_NAME`, `AGENT_LABEL`, `AGENT_ENDPOINT`, `AGENT_ENDPOINTS`, `AGENT_INVITATION_BASE_URL`, `AGENT_INVITATION_IMAGE_URL`, `REDIRECT_DEFAULT_URL_TO_INVITATION_URL`, `USER_PROFILE_AUTODISCLOSE` and `UI_WELCOME_MESSAGE`. The invitation `label` and `imageUrl` now come from the ECS-Service credential, and the DIDComm endpoint is always derived from `PUBLIC_API_BASE_URL`, so the deployment needs a public `https` host in front of the public port.
-
-Both log levels are read as names now (`trace`, `debug`, `info`, `warn`, `error`, `off`). A numeric value, as earlier versions accepted, stops the agent at startup with the accepted values in the message.
 
 ### Verana network integration
 

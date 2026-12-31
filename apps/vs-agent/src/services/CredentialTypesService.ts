@@ -24,7 +24,6 @@ import {
   deleteTailsFile,
   fetchJson,
   findAttestedResource,
-  isPostgresWallet,
   saveAttestedResource,
   VsAgent,
 } from '@verana-labs/vs-agent-sdk'
@@ -309,18 +308,13 @@ export class CredentialTypesService {
       }
     }
 
-    if (isPostgresWallet(agent)) {
-      const repository = new Repository(
-        GenericRecord,
-        agent.dependencyManager.resolve<StorageService<GenericRecord>>(InjectionSymbols.StorageService),
-        agent.dependencyManager.resolve(EventEmitter),
-      )
-      // The lock holds across every instance. Askar writes the returned record in the same transaction.
-      await repository.updateByIdWithLock(agent.context, revRegDefRecord.id, revokeInTime)
-    } else {
-      // SQLite locks the whole file for a transaction, so the reads inside the revocation would fail.
-      await agent.genericRecords.update(await revokeInTime(revRegDefRecord))
-    }
+    const repository = new Repository(
+      GenericRecord,
+      agent.dependencyManager.resolve<StorageService<GenericRecord>>(InjectionSymbols.StorageService),
+      agent.dependencyManager.resolve(EventEmitter),
+    )
+    // The lock holds across every instance. The storage writes the returned record in the same transaction.
+    await repository.updateByIdWithLock(agent.context, revRegDefRecord.id, revokeInTime)
 
     return { timestamp }
   }

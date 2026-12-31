@@ -24,7 +24,6 @@ export const SHARED_PACKAGES: readonly string[] = [
 
 // A Record, so that the compiler refuses this list when a base module is added and not named here
 const baseCredoModules: Record<keyof BaseAgentModules, true> = {
-  askar: true,
   anoncreds: true,
   dids: true,
   jsonLd: true,

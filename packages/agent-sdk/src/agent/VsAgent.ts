@@ -3,7 +3,6 @@ import {
   AnonCredsDidCommCredentialFormatService,
   AnonCredsDidCommProofFormatService,
 } from '@credo-ts/anoncreds/didcomm'
-import { AskarModule, AskarModuleConfigStoreOptions } from '@credo-ts/askar'
 import {
   Agent,
   AgentDependencies,
@@ -78,7 +77,6 @@ type VsAgentDidCommModule = DidCommModule<
 >
 
 export type BaseAgentModules = {
-  askar: AskarModule
   anoncreds: AnonCredsModule
   dids: DidsModule
   jsonLd: JsonLdModule
@@ -576,5 +574,4 @@ export interface VsAgentOptions {
   publicApiBaseUrl: string
   adminApiServiceEndpoint?: string
   endpoints: string[]
-  walletConfig: AskarModuleConfigStoreOptions
 }

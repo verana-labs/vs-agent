@@ -17,7 +17,12 @@
     // node10 resolution ignores package.json exports, so Credo 0.8 subpath imports need a mapping
     "paths": {
       "@credo-ts/anoncreds/didcomm": ["./node_modules/@credo-ts/anoncreds/build/didcomm/index.d.mts"],
-      "@credo-ts/webvh/anoncreds": ["./node_modules/@credo-ts/webvh/build/anoncreds/index.d.mts"]
+      "@credo-ts/webvh/anoncreds": ["./node_modules/@credo-ts/webvh/build/anoncreds/index.d.mts"],
+      "@credo-ts/drizzle-storage/core": ["./node_modules/@credo-ts/drizzle-storage/build/core/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/didcomm": ["./node_modules/@credo-ts/drizzle-storage/build/didcomm/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/anoncreds": ["./node_modules/@credo-ts/drizzle-storage/build/anoncreds/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/openid4vc": ["./node_modules/@credo-ts/drizzle-storage/build/openid4vc/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/tenants": ["./node_modules/@credo-ts/drizzle-storage/build/tenants/bundle.d.mts"]
     },
     // TODO: we should update code to assume errors are of type 'unknown'
     "useUnknownInCatchVariables": false

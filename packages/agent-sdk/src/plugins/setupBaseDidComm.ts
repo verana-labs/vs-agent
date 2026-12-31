@@ -6,7 +6,6 @@ import {
   AnonCredsDidCommProofFormatService,
   AnonCredsLinkSecretBindingProvider,
 } from '@credo-ts/anoncreds/didcomm'
-import { AskarModule, AskarModuleConfigStoreOptions } from '@credo-ts/askar'
 import { DidsModule, JsonLdModule, JwkDidResolver } from '@credo-ts/core'
 import {
   DidCommAutoAcceptCredential,
@@ -20,7 +19,6 @@ import {
 import { WebVhDidRegistrar, WebVhDidResolver } from '@credo-ts/webvh'
 import { WebVhAnonCredsRegistry } from '@credo-ts/webvh/anoncreds'
 import { anoncreds } from '@hyperledger/anoncreds-nodejs'
-import { askar } from '@openwallet-foundation/askar-nodejs'
 import { VtFlowModule, type VtFlowModuleConfigOptions } from '@verana-labs/credo-ts-didcomm-vt-flow'
 import { DidWebAnonCredsRegistry } from 'credo-ts-didweb-anoncreds'
 
@@ -33,7 +31,6 @@ import { WebDidRegistrar } from '../did/WebDidRegistrar'
 import { VsAgentWsOutboundTransport } from '../transports/VsAgentWsOutboundTransport'
 
 export interface BaseDidCommPluginOptions {
-  walletConfig: AskarModuleConfigStoreOptions
   publicApiBaseUrl: string
   endpoints: string[]
   vtFlow?: VtFlowModuleConfigOptions
@@ -88,10 +85,6 @@ export function setupBaseDidComm(options: BaseDidCommPluginOptions): BaseDidComm
         },
       }),
       parentConnection: new ParentConnectionModule(),
-      askar: new AskarModule({
-        askar,
-        store: options.walletConfig,
-      }),
       anoncreds: new AnonCredsModule({
         anoncreds,
         tailsFileService: new FullTailsFileService({

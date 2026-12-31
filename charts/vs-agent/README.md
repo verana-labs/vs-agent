@@ -5,15 +5,15 @@ This Helm chart deploys **VS Agent** application with a StatefulSet, supporting 
 ## Features
 
 * Deploys VS-Agent with configurable replicas
-* Supports private and public ingress with TLS certificates via cert-manager
+* Publishes the public interface through an ingress with a TLS certificate via cert-manager, or a Gateway API route
 * Persistent storage using PersistentVolumeClaim with customizable storage class and size
-* Configurable environment variables for agent ports, endpoints, and external services
-* Optional PostgreSQL support
-* Sensitive environment variable injection via pre-existing Kubernetes Secrets using `extraEnv[].valueFrom`
+* Configurable tenancy, key custody and store
+* SQLite on the volume for one replica, or PostgreSQL (a sidecar for development, or an external server)
+* Secrets read from pre-existing Kubernetes Secrets
 
 ## Kubernetes Resources
 
-* **Service:** Exposes two TCP ports, one for the agent (`didcomm`) and one for admin access.
+* **Service:** Exposes two TCP ports: the public interface (`didcomm`) and the internal health listener (`admin`).
 * **Public route:** an Ingress (ingress-nginx) or an HTTPRoute (Gateway API), picked with `ingress.type`
 * **PersistentVolumeClaim:** Provides persistent storage for agent data.
 * **StatefulSet:** Runs the VS-Agent container(s) with configurable replicas.
@@ -33,104 +33,84 @@ This Helm chart deploys **VS Agent** application with a StatefulSet, supporting 
 
 | Parameter     | Description                              | Default |
 | ------------- | ---------------------------------------- | ------- |
-| `adminPort`   | Port for admin interface                 | `3000`  |
-| `didcommPort`   | Port for agent communication (`didcomm`) | `3001`  |
+| `adminPort`   | `ADMIN_API_PORT`: the internal health listener. The probes read `/v5/health/live` and `/v5/health/ready` on it | `3000`  |
+| `didcommPort` | `PUBLIC_API_PORT`: the public interface. The `Host` header of each request selects the tenant | `3001`  |
 
-### Agent Configuration
+`/v5/health/live` answers `200` as soon as the listener accepts, before the agent opens its store, so a replica
+that waits for another one to end its start is not restarted. `/v5/health/ready` answers `503` until the agent
+serves its public interface.
 
-| Parameter                  | Description                                      | Default                          |
-| -------------------------- | ------------------------------------------------ | -------------------------------- |
-| `eventsWebhookUrl`         | URL the agent posts every event to. Empty delivers no event | `""`                |
-| `publicDidMethod`          | DID method to use for public DID: 'web' or 'webvh' | `webvh` |
-| `veranaCorporationId`      | VPR `Corporation.id` the agent belongs to. **Required** | `""` |
-| `veranaRpcEndpointUrl`     | Verana blockchain RPC endpoint URL. **Required** | `""` |
-| `veranaIndexerBaseUrl`     | Verana indexer API URL. **Required**             | `""` |
-| `veranaChainId`            | Chain ID. Required for the VS-CONN-VS trust gate | `""` |
-| `agentMode`                | How the agent obtains its ECS credentials: `standalone` or `delegated` | `standalone` |
-| `trustedEcsEcosystemDids`  | Comma-separated ECS ecosystem DIDs. Required when `agentMode` is `standalone` | `""` |
-| `delegatedParentVsDid`     | DID of the parent Verifiable Service. Required when `agentMode` is `delegated` | `""` |
-| `unsafeSkipOwnAuthorization` | DEMO ONLY, not in the spec. Mint credential offers and presentation requests without an own ISSUER or VERIFIER Participant | `false` |
-| `adminApiCorsOrigins`      | Comma-separated browser origins allowed to call the Admin API cross-origin. When set, the private ingress disables its own CORS and the agent answers CORS for these origins only | `""` |
-| `extraEnv`                 | Additional environment variables for the agent   | `[]`                            |
-| `openid4vc.config`         | OpenID4VC configuration JSON, as a string. When set, the chart mounts it read-only and sets `OID4VC_CONFIG_FILE_LOCATION`, which enables the `/v2/openid4vc` scope and the public OpenID4VC endpoints. It is rendered into a ConfigMap, so it is for development signing only | `""` |
-| `openid4vc.existingSecret` | Name of a pre-existing Secret whose `openid4vc.json` key holds the same configuration. Mounted at the same path, and mutually exclusive with `openid4vc.config`: setting both fails the render. Use it whenever the configuration carries configured signing material | `""` |
+### Installation
 
-> The chart checksums `openid4vc.config` so that editing it rolls the deployment. It cannot do the
-> same for `openid4vc.existingSecret`, since Helm cannot read a Secret it does not own, so after
-> changing that Secret restart the deployment yourself.
+| Parameter      | Description | Default  |
+| -------------- | ----------- | -------- |
+| `tenancy`      | `TENANCY`: `single` or `multi` | `single` |
+| `tenantDomain` | `TENANT_DOMAIN`: required with `multi`. A tenant prepared with a name gets the host `<name>.<tenantDomain>` | `""` |
 
-`openid4vc.config` is the file content as a string, which `--set` cannot carry: `--set
-openid4vc.config='{}'` fails the render with `expected string; got []interface {}`, because Helm
-parses the braces as a list, and `--set-string` splits the JSON on its commas. Pass it in a values
-file, as a block scalar:
+The public route serves `ingress.host` only. A `multi` installation needs a route for each host of its tenants,
+which this chart does not publish yet.
 
-```yaml
-openid4vc:
-  config: |
-    {
-      "issuer": { "signing": { "configured": { "certificateChain": ["..."], "privateJwk": {} } } }
-    }
-```
+### Key custody
 
-or read it straight off disk with `--set-file`, which takes the content verbatim:
+The agent encrypts its key store with one key. Give exactly one of the two sources. The chart stops the render
+when both are set, when `tenancy` is `single` and neither is set, and when `tenancy` is `multi` without
+`keyVault.url` or without `tenantDomain`. The default values set no key, so they do not render.
 
-```bash
-helm upgrade --install vs-agent ./charts/vs-agent --set-file openid4vc.config=./openid4vc.json
-```
+| Parameter                         | Description | Default |
+| --------------------------------- | ----------- | ------- |
+| `keyEncryptionKey.existingSecret` | Secret that holds `KEY_ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`). With `single` only | `""` |
+| `keyEncryptionKey.secretKey`      | Key name in that Secret | `KEY_ENCRYPTION_KEY` |
+| `keyVault.url`                    | `KEY_VAULT_URL`: `https://<vault>.vault.azure.net/keys/<name>`, or `https://<host>/v1/<mount>/keys/<name>` for an OpenBao or Vault transit engine. Required with `multi` | `""` |
+| `keyVault.type`                   | `KEY_VAULT_TYPE`: `azure` or `transit`. Required with `keyVault.url` | `""` |
+| `keyVault.tokenSecret`            | `transit` only: Secret that holds `VAULT_TOKEN` | `""` |
+| `keyVault.tokenSecretKey`         | Key name in that Secret | `VAULT_TOKEN` |
+
+The store records which key it was set up with. A start with another key, or another vault key, stops with an
+error. Keep a copy of `KEY_ENCRYPTION_KEY`, or of the vault key, with the backups of the store: without it the
+key store cannot be read.
+
+- **Azure Key Vault.** The agent signs in with `DefaultAzureCredential`. In production use a managed identity or
+  a workload identity, and set `AZURE_TOKEN_CREDENTIALS=prod` in `extraEnv` so that only those credentials are
+  tried. The identity needs the `get`, `create`, `wrapKey` and `unwrapKey` key permissions.
+- **OpenBao or Vault transit.** Create the key beforehand. Give a short-lived token, renewed outside the agent,
+  with a policy limited to that key: `read` on `<mount>/keys/<name>`, and `update` on `<mount>/encrypt/<name>` and
+  `<mount>/decrypt/<name>`.
 
 ### Secrets Management
 
-This chart does not create Kubernetes Secrets. Sensitive values must be stored in a pre-existing Secret (created manually, via External Secrets Operator, Vault, Sealed Secrets, etc.) and referenced through `extraEnv[].valueFrom`.
+This chart does not create Kubernetes Secrets. Create them before the install (by hand, with External Secrets
+Operator, Sealed Secrets, etc.) and name them in `keyEncryptionKey.existingSecret`, `keyVault.tokenSecret` and
+`database.existingSecret`. Other variables, such as the Azure credentials, go in `extraEnv`, with
+`valueFrom.secretKeyRef` for a secret value:
 
 ```yaml
 extraEnv:
-  - name: AGENT_WALLET_KEY
-    valueFrom:
-      secretKeyRef:
-        name: my-existing-secret
-        key: AGENT_WALLET_KEY
-```
-
-`VERANA_ACCOUNT_MNEMONIC`, the BIP-39 mnemonic of the agent's `vs_operator` account, is
-**required** and must be supplied the same way:
-
-```yaml
-extraEnv:
-  - name: VERANA_ACCOUNT_MNEMONIC
-    valueFrom:
-      secretKeyRef:
-        name: my-existing-secret
-        key: VERANA_ACCOUNT_MNEMONIC
-```
-
-`EVENTS_WEBHOOK_API_KEY`, the bearer secret the agent sends with every event delivery, is optional and
-must be supplied the same way when `eventsWebhookUrl` is set.
-
-Both direct values and secret references can be mixed in `extraEnv`:
-
-```yaml
-extraEnv:
-  - name: AGENT_WALLET_ID
-    value: "my-wallet"
-  - name: AGENT_WALLET_KEY
-    valueFrom:
-      secretKeyRef:
-        name: my-existing-secret
-        key: AGENT_WALLET_KEY
+  - name: AZURE_TOKEN_CREDENTIALS
+    value: prod
+  - name: AZURE_CLIENT_ID
+    value: 00000000-0000-0000-0000-000000000000
 ```
 
 ---
 
-### Database Configuration (Optional)
+### Database Configuration
+
+Without `database.host` and without the sidecar, the agent keeps its store in SQLite on the volume. SQLite
+serves one replica only: the chart stops the render when `replicas` is more than 1 without `database.host`.
 
 | Parameter                  | Description                                                                 | Default              |
 | -------------------------- | --------------------------------------------------------------------------- | -------------------- |
-| `database.enabled`         | Enable PostgreSQL sidecar                                                   | `false`              |
+| `database.host`            | `POSTGRES_HOST` of an external PostgreSQL, as `host` or `host:port`         | `""`                 |
+| `database.enabled`         | Run a PostgreSQL sidecar in the pod, for development. The agent then uses `localhost:5432` | `false` |
 | `database.existingSecret`  | Name of a pre-existing Secret containing the PostgreSQL password            | `""`                 |
 | `database.user`            | PostgreSQL username (plain value)                                           | `""`                 |
 | `database.secretPwdKey`    | Key name for the password inside `database.existingSecret`                  | `POSTGRES_PASSWORD`  |
 | `database.storage.size`    | Size of the persistent volume for PostgreSQL                                | `1Gi`                |
 | `database.storage.storageClassName` | Storage class for the PostgreSQL persistent volume                 | `csi-cinder-classic` |
+
+The user must be allowed to create databases: the agent creates `vs-agent` and `vs-agent-keys` at its first
+start. The agent uses TLS when the server offers it, else plain text, and does not check the certificate of
+the server.
 
 ### Persistent Storage
 
@@ -143,14 +123,15 @@ extraEnv:
 
 | Parameter                      | Description                                 | Default       |
 | ------------------------------ | ------------------------------------------- | ------------- |
+| `ingress.host`                 | Host of the public route                    | `<name>.<global.domain>` |
 | `ingress.public.enableCors`    | Enable CORS for public ingress              | `true`        |
-| `ingress.clusterIssuer`        | cert-manager ClusterIssuer for both ingresses | `letsencrypt-prod` |
+| `ingress.clusterIssuer`        | cert-manager ClusterIssuer of the ingress   | `letsencrypt-prod` |
 | `ingress.type`                 | `ingress` for ingress-nginx, `gateway` for an HTTPRoute | `ingress` |
 | `ingress.gateway.name`         | Gateway that accepts the route (type `gateway`) | `""`      |
 | `ingress.gateway.namespace`    | Namespace of the Gateway, when it is another one | `""`     |
 | `ingress.gateway.sectionName`  | HTTPS listener of the Gateway; empty attaches the route to every one | `""`   |
 
-With type `gateway` the Gateway listener terminates TLS and holds the certificate, so `ingress.tlsSecret`, `ingress.clusterIssuer` and the CORS annotation take no part. Leave `ingress.gateway.sectionName` empty only when the Gateway has a single HTTPS listener: a `parentRef` without it attaches the route to every listener, so a plain HTTP one would serve the agent with no redirect. That mode publishes the public host only: the source-range allow list of the private ingress has no Gateway API equivalent, so rendering stops if `ingress.private.host` is set.
+With type `gateway` the Gateway listener terminates TLS and holds the certificate, so `ingress.tlsSecret`, `ingress.clusterIssuer` and the CORS annotation take no part. Leave `ingress.gateway.sectionName` empty only when the Gateway has a single HTTPS listener: a `parentRef` without it attaches the route to every listener, so a plain HTTP one would serve the agent with no redirect.
 
 The DIDComm endpoint is `wss://`: the Gateway must allow WebSocket upgrades on this listener and must not close idle connections too soon.
 
@@ -163,52 +144,6 @@ extraEnv:
   - name: CUSTOM_ENV_VAR
     value: custom-value
 ```
-
-#### ECS Credential Claims (Optional)
-
-The agent gets the claims of its own ECS credentials from the `ECS_CLAIMS_*` variables. The
-chart has no value for them. Set them with `extraEnv`.
-
-In the `standalone` agent mode, the agent needs these seven variables. The agent stops at
-startup if one of them is absent:
-
-| Variable | Claim |
-| --- | --- |
-| `ECS_CLAIMS_SERVICE_NAME` | `name` |
-| `ECS_CLAIMS_SERVICE_TYPE` | `type` |
-| `ECS_CLAIMS_SERVICE_DESCRIPTION` | `description` |
-| `ECS_CLAIMS_SERVICE_LOGO_URI` | `logoUri` |
-| `ECS_CLAIMS_SERVICE_MINIMUM_AGE_REQUIRED` | `minimumAgeRequired` |
-| `ECS_CLAIMS_SERVICE_TERMS_AND_CONDITIONS_URI` | `termsAndConditionsUri` |
-| `ECS_CLAIMS_SERVICE_PRIVACY_POLICY_URI` | `privacyPolicyUri` |
-
-`ECS_CLAIMS_SERVICE_MINIMUM_AGE_REQUIRED` must be an integer.
-
-The agent reads each `*_URI` variable and calculates the digest of the response. Therefore,
-each URI must be available. The agent serves three placeholder resources at
-`/vt/default/logo.svg`, `/vt/default/terms.html` and `/vt/default/privacy.html`. A URI can
-point to one of them.
-
-`extraEnv` does not accept Helm templates. Write the full host in each URI.
-
-```yaml
-extraEnv:
-  - name: ECS_CLAIMS_SERVICE_NAME
-    value: My Service
-  - name: ECS_CLAIMS_SERVICE_TYPE
-    value: WEB_PORTAL
-  - name: ECS_CLAIMS_SERVICE_DESCRIPTION
-    value: A verifiable service
-  - name: ECS_CLAIMS_SERVICE_MINIMUM_AGE_REQUIRED
-    value: "18"
-  - name: ECS_CLAIMS_SERVICE_LOGO_URI
-    value: https://vs-agent.example.io/vt/default/logo.svg
-  - name: ECS_CLAIMS_SERVICE_TERMS_AND_CONDITIONS_URI
-    value: https://vs-agent.example.io/vt/default/terms.html
-  - name: ECS_CLAIMS_SERVICE_PRIVACY_POLICY_URI
-    value: https://vs-agent.example.io/vt/default/privacy.html
-```
-
 
 ---
 
@@ -249,7 +184,8 @@ helm upgrade --install vs-agent ./vs-agent-chart \
 
 ## Usage
 
-1. Update values in your `values.yaml` file as needed.
+1. Update values in your `values.yaml` file as needed. Give at least `keyEncryptionKey.existingSecret` or
+   `keyVault.url`: the chart does not render without a key for the key store.
 2. Install or upgrade the chart using Helm:
 
 ```bash

@@ -1,209 +1,265 @@
-import { Kms, LogLevel, X509Certificate, X509KeyUsage } from '@credo-ts/core'
-import { agentDependencies } from '@credo-ts/node'
-import {
-  OpenId4VcStatusListEntryRepository,
-  setupOpenId4Vc,
-  StatusListService,
-  type OpenId4VcAgent,
-} from '@verana-labs/vs-agent-plugin-openid4vc'
-import {
-  createVsAgent,
-  findAttestedResource,
-  type Plugin,
-  setupBaseDidComm,
-  VeranaIndexerService,
-  VsAgent,
-} from '@verana-labs/vs-agent-sdk'
-import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers'
-import { inflateSync } from 'zlib'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { LogLevel } from '@credo-ts/core'
+import express from 'express'
+import { randomBytes } from 'crypto'
+import { Client } from 'pg'
+import request from 'supertest'
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
-import { CredentialTypesService } from '../../src/services'
+import { readInstallationConfig } from '../../src/config/installation'
+import { type Installation, startInstallation } from '../../src/installation/installation'
+import {
+  VsAgentTenantHostRecord,
+  VsAgentTenantHostRepository,
+  VsAgentTenantRecord,
+  VsAgentTenantRepository,
+} from '../../src/installation/records'
+import { TenancyError, TenantService, resolveTenant } from '../../src/installation/tenants'
 import { TsLogger } from '../../src/utils'
 
-const DOMAIN = 'issuer.example'
-const PUBLIC_API_BASE_URL = `https://${DOMAIN}`
 const POSTGRES_IMAGE = process.env.FLOW_POSTGRES_IMAGE || 'postgres:16-alpine'
-const REVOCATIONS_PER_INSTANCE = 4
+const OPENBAO_IMAGE = process.env.OPENBAO_IMAGE || 'openbao/openbao:2.7.4'
+const MARKER_KEY_ID = 'vs-agent-installation-marker'
 
-// The agent reads its own resources over HTTP. This fetch answers as the public route does, from
-// the same storage, so the test needs no listener and no port in the DID.
-function servingOwnResources(agent: () => VsAgent): typeof fetch {
-  return async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input.toString())
-    if (url.host !== DOMAIN) return agentDependencies.fetch(input, init)
-    const resourceId = url.pathname.match(/^\/resources\/([^/]+)$/)?.[1]
-    const record =
-      resourceId &&
-      (await findAttestedResource(agent(), { attestedResourceId: `${agent().did}/resources/${resourceId}` }))
-    return record ? Response.json(record.content) : new Response('Not Found', { status: 404 })
+let postgres: StartedTestContainer
+let openBao: StartedTestContainer
+let started: Installation[] = []
+
+const logger = new TsLogger(LogLevel.Off, 'multiInstancePostgres')
+const keyEncryptionKey = () => randomBytes(32).toString('base64')
+
+function storeEnv(variables: Record<string, string>): NodeJS.ProcessEnv {
+  return {
+    POSTGRES_HOST: `${postgres.getHost()}:${postgres.getMappedPort(5432)}`,
+    POSTGRES_USER: 'verana',
+    POSTGRES_PASSWORD: 'verana',
+    ...variables,
   }
 }
 
-let postgres: StartedTestContainer | undefined
-const instances: VsAgent[] = []
+const transit = (keyName = 'vs-agent') => ({
+  KEY_VAULT_URL: `http://${openBao.getHost()}:${openBao.getMappedPort(8200)}/v1/transit/keys/${keyName}`,
+  KEY_VAULT_TYPE: 'transit',
+  VAULT_TOKEN: 'root',
+})
+const multi = () => ({ TENANCY: 'multi', TENANT_DOMAIN: 'tenants.example', ...transit() })
 
-// One instance of the agent on the wallet `walletId`: two calls with one id give two instances of one wallet.
-async function startInstance(walletId: string, plugins: Plugin[] = []): Promise<VsAgent> {
-  let agent: VsAgent | undefined
-  const walletConfig = {
-    id: walletId,
-    key: 'DZ9hPqFWTPxemcGea72C1X1nusqk5wFNLq6QPjwXGqAa',
-    keyDerivationMethod: 'raw' as const,
-    database: {
-      type: 'postgres' as const,
-      config: { host: `${postgres?.getHost()}:${postgres?.getMappedPort(5432)}`, connectTimeout: 10 },
-      credentials: {
-        account: 'verana',
-        password: 'verana',
-        adminAccount: 'verana',
-        adminPassword: 'verana',
-      },
-    },
+// One replica: the same start as main.ts, on the shared Postgres.
+async function start(variables: Record<string, string>): Promise<Installation> {
+  const { config, errors } = readInstallationConfig(storeEnv(variables))
+  if (errors) throw new Error(errors.join('\n'))
+  const installation = await startInstallation(config, logger)
+  started.push(installation)
+  return installation
+}
+
+// The message of a start that refuses. A start that succeeds gives a short text, not the whole agent.
+const refusalOf = (variables: Record<string, string>) =>
+  start(variables).then(
+    () => 'it started',
+    (error: Error) => error.message,
+  )
+
+async function stopAll() {
+  for (const { agent, store } of started) {
+    await agent.shutdown()
+    await store.close()
   }
-  agent = createVsAgent({
-    plugins: [
-      setupBaseDidComm({
-        walletConfig,
-        publicApiBaseUrl: PUBLIC_API_BASE_URL,
-        endpoints: [`wss://${DOMAIN}`],
-        didcommVersions: ['v1', 'v2'],
-      }),
-      ...plugins,
-    ],
-    config: { logger: new TsLogger(LogLevel.Off, walletId) },
-    walletConfig,
-    did: `did:webvh:${DOMAIN}`,
-    dependencies: { ...agentDependencies, fetch: servingOwnResources(() => agent!) },
-    publicApiBaseUrl: PUBLIC_API_BASE_URL,
-    indexer: new VeranaIndexerService({
-      baseUrl: 'http://indexer.invalid',
-      logger: new TsLogger(LogLevel.Off, 'VeranaIndexer'),
-    }),
-  }) as unknown as VsAgent
-  await agent.initialize()
-  instances.push(agent)
-  return agent
+  started = []
+}
+
+async function query<T>(database: string, sql: string): Promise<T[]> {
+  const client = new Client({
+    host: postgres.getHost(),
+    port: postgres.getMappedPort(5432),
+    user: 'verana',
+    password: 'verana',
+    database,
+  })
+  await client.connect()
+  try {
+    return (await client.query(sql)).rows
+  } finally {
+    await client.end()
+  }
+}
+
+type InstallationRow = {
+  tenancy: string
+  key_custody: string
+  marker_key_id: string
+  marker_public_key: string
+}
+const installationRows = () => query<InstallationRow>('vs-agent', 'SELECT * FROM "VsAgentInstallation"')
+
+async function markerOf({ agent }: Installation): Promise<string | undefined> {
+  const { publicKey } = await agent.kms.getPublicKey({ keyId: MARKER_KEY_ID })
+  return (publicKey as { x?: string }).x
 }
 
 beforeAll(async () => {
-  postgres = await new GenericContainer(POSTGRES_IMAGE)
-    .withEnvironment({ POSTGRES_USER: 'verana', POSTGRES_PASSWORD: 'verana' })
-    .withExposedPorts(5432)
-    .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
-    .start()
+  ;[postgres, openBao] = await Promise.all([
+    new GenericContainer(POSTGRES_IMAGE)
+      .withEnvironment({ POSTGRES_USER: 'verana', POSTGRES_PASSWORD: 'verana' })
+      .withExposedPorts(5432)
+      .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
+      .start(),
+    new GenericContainer(OPENBAO_IMAGE)
+      .withCommand(['server', '-dev', '-dev-listen-address=0.0.0.0:8200'])
+      .withEnvironment({ BAO_DEV_ROOT_TOKEN_ID: 'root', SKIP_SETCAP: 'true' })
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forHttp('/v1/sys/health', 8200))
+      .start(),
+  ])
+  const enabled = await openBao.exec(['bao', 'secrets', 'enable', 'transit'], {
+    env: { BAO_ADDR: 'http://127.0.0.1:8200', BAO_TOKEN: 'root' },
+  })
+  if (enabled.exitCode !== 0) throw new Error(`OpenBao transit: ${enabled.output}`)
+})
+
+afterEach(async () => {
+  await stopAll()
+  await query('postgres', 'DROP DATABASE IF EXISTS "vs-agent" WITH (FORCE)')
+  await query('postgres', 'DROP DATABASE IF EXISTS "vs-agent-keys" WITH (FORCE)')
 })
 
 afterAll(async () => {
-  for (const agent of instances) await agent.shutdown().catch(() => undefined)
-  await postgres?.stop()
+  await Promise.allSettled([postgres?.stop(), openBao?.stop()])
 })
 
-describe('AnonCreds revocation on Postgres, two instances of one wallet', () => {
-  it('keeps every revocation when two instances revoke on one registry at the same time', async () => {
-    const walletId = `revocation-${Date.now()}`
-    const first = await startInstance(walletId)
-    const second = await startInstance(walletId)
-    expect(second.did).toBe(first.did)
+// TODO: test a Postgres that accepts TLS only: the agent starts and the server sees TLS connections.
+describe('VS Agent installation on Postgres', () => {
+  it('starts three replicas at once on an empty Postgres, with one installation and one marker', async () => {
+    const replicas = await Promise.all([start(multi()), start(multi()), start(multi())])
 
-    const { schemaState } = await first.modules.anoncreds.registerSchema({
-      schema: { attrNames: ['name'], name: 'RevocationRace', version: '1.0', issuerId: first.did! },
-      options: {},
-    })
-    const { credentialDefinitionState } = await first.modules.anoncreds.registerCredentialDefinition({
-      credentialDefinition: { issuerId: first.did!, schemaId: schemaState.schemaId!, tag: 'race' },
-      options: { supportRevocation: true },
-    })
-    const firstService = new CredentialTypesService({ getAgent: async () => first } as never)
-    const secondService = new CredentialTypesService({ getAgent: async () => second } as never)
-    const registryId = await firstService.createRevocationRegistry(first, {
-      credentialDefinitionId: credentialDefinitionState.credentialDefinitionId!,
-      maximumCredentialNumber: 100,
-    })
+    const rows = await installationRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ tenancy: 'multi', key_custody: 'transit', marker_key_id: MARKER_KEY_ID })
+    for (const replica of replicas) expect(await markerOf(replica)).toBe(rows[0].marker_public_key)
 
-    // Each service has its own in-process queue, so only the lock of Postgres keeps them apart.
-    await Promise.all(
-      Array.from({ length: REVOCATIONS_PER_INSTANCE }, (_, i) => [
-        firstService.revokeCredential(first, registryId, 2 * i),
-        secondService.revokeCredential(second, registryId, 2 * i + 1),
-      ]).flat(),
-    )
-
-    const { revocationStatusList } = await first.modules.anoncreds.getRevocationStatusList(
-      registryId,
-      Math.floor(Date.now() / 1000) + 1,
-      { useCache: false },
-    )
-    const revoked = revocationStatusList?.revocationList.flatMap((bit, index) => (bit ? [index] : []))
-    expect(revoked).toEqual(Array.from({ length: 2 * REVOCATIONS_PER_INSTANCE }, (_, index) => index))
-
-    const registry = await findAttestedResource(first, { attestedResourceId: registryId })
-    expect((registry?.content as { links: unknown[] }).links).toHaveLength(1 + 2 * REVOCATIONS_PER_INSTANCE)
+    const [first, second] = replicas.map(({ agent }) => new TenantService(agent, 'tenants.example'))
+    await first.create({ tenantId: 'shop', corporationId: '7', name: 'shop' })
+    expect(await second.findByHost('shop.tenants.example')).toMatchObject({ tenantId: 'shop' })
   })
-})
 
-describe('OpenID4VC status list on Postgres, two instances of one wallet', () => {
-  const options = { publicApiBaseUrl: PUBLIC_API_BASE_URL, credentialConfigurations: [] }
+  it('refuses a restart with another TENANCY or another custody of the key, and keeps the store', async () => {
+    await start({ TENANCY: 'single', ...transit() })
+    await stopAll()
+    const before = await installationRows()
 
-  const startOpenId4VcInstance = async (walletId: string) => {
-    const openId4Vc = setupOpenId4Vc(options, () => {
-      throw new Error('this test issues no credential')
-    })
-    return (await startInstance(walletId, [{ modules: openId4Vc.modules }])) as unknown as OpenId4VcAgent
-  }
-
-  const statusListService = (agent: OpenId4VcAgent, encodedCertificate: string, keyId: string) => {
-    const certificate = X509Certificate.fromEncodedCertificate(encodedCertificate)
-    certificate.keyId = keyId
-    const service = new StatusListService(agent, options)
-    service.attachIssuer({
-      ensureInitialized: async () => {},
-      signingCertificate: () => ({ certificate, chain: [certificate], keyId, development: true }),
-    })
-    return service
-  }
-
-  const revokedIndexes = (token: string): number[] => {
-    const { status_list } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
-    const bytes = inflateSync(Buffer.from(status_list.lst, 'base64url'))
-    const revoked: number[] = []
-    for (let index = 0; index < bytes.length * 8; index++) {
-      if ((bytes[index >> 3] >> (index & 7)) & 1) revoked.push(index)
-    }
-    return revoked
-  }
-
-  it('keeps every revocation when two instances revoke on one list at the same time', async () => {
-    const walletId = `status-list-${Date.now()}`
-    const first = await startOpenId4VcInstance(walletId)
-    const second = await startOpenId4VcInstance(walletId)
-
-    const { keyId, publicJwk } = await first.kms.createKey({ type: { kty: 'EC', crv: 'P-256' } })
-    const certificate = await first.x509.createCertificate({
-      authorityKey: Kms.PublicJwk.fromPublicJwk(publicJwk),
-      issuer: { commonName: 'Status List Race' },
-      extensions: { keyUsage: { usages: [X509KeyUsage.DigitalSignature] } },
-    })
-    const firstService = statusListService(first, certificate.toString('base64'), keyId)
-    const secondService = statusListService(second, certificate.toString('base64'), keyId)
-
-    const { id: statusListId } = await firstService.createStatusList()
-    const indexes = Array.from({ length: 2 * REVOCATIONS_PER_INSTANCE }, (_, index) => index)
-    for (const statusListIndex of indexes) await firstService.bindIndex({ statusListId, statusListIndex })
-
-    // Each service has its own in-process queue, so only the lock of Postgres keeps them apart.
-    await Promise.all(
-      Array.from({ length: REVOCATIONS_PER_INSTANCE }, (_, i) => [
-        firstService.revokeCredential({ statusListId, statusListIndex: 2 * i }),
-        secondService.revokeCredential({ statusListId, statusListIndex: 2 * i + 1 }),
-      ]).flat(),
+    expect(await refusalOf(multi())).toMatch(
+      'The store was set up with TENANCY single, and the configuration gives TENANCY multi',
+    )
+    expect(await refusalOf({ TENANCY: 'single', ...transit('another-key') })).toMatch(
+      /set up with the transit key .*\/keys\/vs-agent, and the configuration gives .*\/keys\/another-key/,
+    )
+    expect(await refusalOf({ TENANCY: 'single', KEY_ENCRYPTION_KEY: keyEncryptionKey() })).toMatch(
+      'and the configuration gives KEY_ENCRYPTION_KEY',
     )
 
-    const token = await firstService.getStatusListToken(statusListId)
-    expect(revokedIndexes(token ?? '')).toEqual(indexes)
-    const entries = await first.dependencyManager
-      .resolve(OpenId4VcStatusListEntryRepository)
-      .findByQuery(first.context, { statusListId })
-    expect(entries.filter(entry => entry.revokedAt)).toHaveLength(indexes.length)
+    expect(await installationRows()).toEqual(before)
+    const restarted = await start({ TENANCY: 'single', ...transit() })
+    expect(await markerOf(restarted)).toBe(before[0].marker_public_key)
+  })
+
+  it('refuses a restart with another KEY_ENCRYPTION_KEY', async () => {
+    await start({ KEY_ENCRYPTION_KEY: keyEncryptionKey() })
+    await stopAll()
+
+    expect(await refusalOf({ KEY_ENCRYPTION_KEY: keyEncryptionKey() })).toMatch(
+      'The key store does not open with the store key of the installation',
+    )
+  })
+
+  it('ends a marker that a stop left half-written, and refuses a key store that the store does not know', async () => {
+    const marker = await markerOf(await start(multi()))
+    await stopAll()
+
+    await query('vs-agent', 'UPDATE "VsAgentInstallation" SET marker_public_key = NULL')
+    await start(multi())
+    await stopAll()
+    expect((await installationRows())[0].marker_public_key).toBe(marker)
+
+    await query('vs-agent', 'UPDATE "VsAgentInstallation" SET marker_key_id = NULL, marker_public_key = NULL')
+    expect(await refusalOf(multi())).toMatch('The key store belongs to another store')
+  })
+
+  it('gives a host to one tenant only, when two replicas prepare tenants at the same time', async () => {
+    const [a, b] = await Promise.all([start(multi()), start(multi())])
+    const [first, second] = [a, b].map(({ agent }) => new TenantService(agent, 'tenants.example'))
+
+    const sameHost = await Promise.allSettled([
+      first.create({ tenantId: 'first', corporationId: '7', host: 'shop.example.org' }),
+      second.create({ tenantId: 'second', corporationId: '8', host: 'shop.example.org' }),
+    ])
+    const refused = sameHost.filter(result => result.status === 'rejected')
+    expect(refused).toHaveLength(1)
+    expect((refused[0] as PromiseRejectedResult).reason).toBeInstanceOf(TenancyError)
+    expect((refused[0] as PromiseRejectedResult).reason).toMatchObject({ code: 'conflict', status: 409 })
+    const loser = sameHost[0].status === 'rejected' ? 'first' : 'second'
+    expect(await first.findById(loser)).toBeNull()
+
+    const tenantsBefore = (await a.agent.modules.tenants.getAllTenants()).length
+    const sameTenant = await Promise.all([
+      first.create({ tenantId: 'third', corporationId: '9', name: 'third' }),
+      second.create({ tenantId: 'third', corporationId: '9', name: 'third' }),
+    ])
+    expect(sameTenant[0].credoTenantId).toBeTruthy()
+    expect(sameTenant[1].credoTenantId).toBe(sameTenant[0].credoTenantId)
+    expect(await a.agent.modules.tenants.getAllTenants()).toHaveLength(tenantsBefore + 1)
+  })
+
+  it('ends a create, a close and a discard that a stop interrupted', async () => {
+    const { agent } = await start(multi())
+    const tenants = new TenantService(agent, 'tenants.example')
+    const records = agent.dependencyManager.resolve(VsAgentTenantRepository)
+    const credoTenants = async () => (await agent.modules.tenants.getAllTenants()).map(({ id }) => id)
+
+    // A create stopped after its first step: the record exists, without its host or its credo-ts tenant.
+    await records.save(
+      agent.context,
+      new VsAgentTenantRecord({ tenantId: 'shop', corporationId: '7', condition: 'preparing' }),
+    )
+    const resumed = await tenants.create({ tenantId: 'shop', corporationId: '7', name: 'shop' })
+    expect(resumed.credoTenantId).toBeTruthy()
+    expect(await tenants.findByHost('shop.tenants.example')).toMatchObject({ tenantId: 'shop' })
+
+    // A close stopped after the locked change: the tenant is closed, its host and its keys are still there.
+    await tenants.setCondition('shop', 'prepared')
+    await tenants.setCondition('shop', 'active')
+    const active = await records.getById(agent.context, 'shop')
+    active.condition = 'closed'
+    await records.update(agent.context, active)
+    const closed = await tenants.close('shop')
+    expect(closed).toMatchObject({ condition: 'closed', credoTenantId: null })
+    expect(await tenants.findByHost('shop.tenants.example')).toBeNull()
+    expect(await credoTenants()).not.toContain(resumed.credoTenantId)
+
+    // A discard stopped after the record went: its host stays without a tenant.
+    const hosts = agent.dependencyManager.resolve(VsAgentTenantHostRepository)
+    await hosts.save(
+      agent.context,
+      new VsAgentTenantHostRecord({ host: 'gone.tenants.example', tenantId: 'gone', role: 'identifier' }),
+    )
+    await tenants.discard('gone')
+    expect(await hosts.findById(agent.context, 'gone.tenants.example')).toBeNull()
+  })
+
+  it('serves a public request on the host of a prepared tenant only', async () => {
+    const { agent } = await start(multi())
+    const tenants = new TenantService(agent, 'tenants.example')
+    await tenants.create({ tenantId: 'shop', corporationId: '7', name: 'shop' })
+    await tenants.create({ tenantId: 'draft', corporationId: '7', name: 'draft' })
+    await tenants.setCondition('shop', 'prepared')
+
+    const app = express()
+    app.use(resolveTenant(tenants))
+    app.get('/', (_req, res) => res.json({ tenantId: res.locals.tenant.tenantId }))
+    const get = (host: string) => request(app).get('/').set('Host', host)
+
+    expect((await get('shop.tenants.example')).body).toEqual({ tenantId: 'shop' })
+    expect((await get('SHOP.tenants.example.')).body).toEqual({ tenantId: 'shop' })
+    expect((await get('draft.tenants.example')).status).toBe(404)
+    expect((await get('unknown.tenants.example')).status).toBe(404)
   })
 })

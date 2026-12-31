@@ -44,20 +44,10 @@ vs-agent-chart:
   image:
     repository: veranalabs/vs-agent-mrtd
   name: chatbot # Name of the VS Agent chart
-  eventsWebhookUrl: http://chatbot-backend:5000/events # Events endpoint of the chatbot backend service
   ingress:
     host: '{{ .Values.name }}.{{ .Values.global.domain }}' # Host for the vs agent service
     tlsSecret: public.{{ .Values.name }}.{{ .Values.global.domain }}-cert # TLS secret for the vs agent service
-    private:
-      whitelistSourceRange: "" # Source IP ranges allowed to access the private ingress (e.g. "192.168.1.0/24,10.0.0.0/8").
-      host: '' # Private ingress host (if this value is set, the private Ingress will be enabled)
 
-  # chatbot-secret must be created before deploying
-  extraEnv:
-    - name: AGENT_WALLET_ID
-      value: 'Chatbot Agent'
-    - name: AGENT_WALLET_KEY
-      valueFrom:
-        secretKeyRef:
-          name: chatbot-secret
-          key: AGENT_WALLET_KEY
+  # chatbot-secret must be created before deploying, with KEY_ENCRYPTION_KEY: 32 bytes in base64
+  keyEncryptionKey:
+    existingSecret: chatbot-secret

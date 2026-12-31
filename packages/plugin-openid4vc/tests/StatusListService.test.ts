@@ -3,7 +3,6 @@ import type { OpenId4VcStatusListRecord } from '../src/storage/StatusListRecord'
 
 import { deflateSync } from 'zlib'
 
-import { AskarModuleConfig } from '@credo-ts/askar'
 import { RecordDuplicateError, RecordNotFoundError } from '@credo-ts/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -205,7 +204,7 @@ function issuer(leaf = leafCertificate) {
   }
 }
 
-function service(stores = repositories(), api = tokenStatusListApi(), database = 'sqlite') {
+function service(stores = repositories(), api = tokenStatusListApi()) {
   const agent = {
     context: {
       dependencyManager: {
@@ -217,12 +216,6 @@ function service(stores = repositories(), api = tokenStatusListApi(), database =
       },
     },
     tokenStatusList: api,
-    dependencyManager: {
-      resolve: (token: unknown) => {
-        if (token === AskarModuleConfig) return { store: { database: { type: database } } }
-        throw new Error('unexpected dependency')
-      },
-    },
   }
   const statusLists = new StatusListService(agent as never, issuerOptions())
   const signer = issuer()
@@ -499,7 +492,7 @@ describe('StatusListService', () => {
       const list = await statusLists.createStatusList({ size: 1_024 })
       await statusLists.bindIndex({ statusListId: list.id, statusListIndex: 8 })
       // the token is published, then the binding cannot record it
-      stores.entryRepository.update.mockRejectedValueOnce(new Error('storage down'))
+      stores.entryRepository.updateByIdWithLock.mockRejectedValueOnce(new Error('storage down'))
       await expect(
         statusLists.revokeCredential({ statusListId: list.id, statusListIndex: 8 }),
       ).rejects.toThrow('storage down')
@@ -541,7 +534,7 @@ describe('StatusListService', () => {
     }
 
     it('writes the token through the lock and never updates the locked list directly', async () => {
-      const { statusLists, stores } = service(repositories(), tokenStatusListApi(), 'postgres')
+      const { statusLists, stores } = service(repositories(), tokenStatusListApi())
       const list = await statusLists.createStatusList({ size: 1_024 })
       await statusLists.bindIndex({ statusListId: list.id, statusListIndex: 5 })
 
@@ -556,7 +549,7 @@ describe('StatusListService', () => {
 
     it('does not sign again a token that another instance re-signed while this one waited for the lock', async () => {
       const stores = repositories()
-      const { statusLists, api } = service(stores, tokenStatusListApi(), 'postgres')
+      const { statusLists, api } = service(stores, tokenStatusListApi())
       const list = await statusLists.createStatusList({ size: 1_024 })
       const stored = stores.lists.get(list.id)
       if (!stored) throw new Error('list not stored')
@@ -576,8 +569,8 @@ describe('StatusListService', () => {
 
     it('keeps the revocation of a binding that a credential request of another instance read before it', async () => {
       const stores = repositories()
-      const first = service(stores, tokenStatusListApi(), 'postgres').statusLists
-      const second = service(stores, tokenStatusListApi(), 'postgres').statusLists
+      const first = service(stores, tokenStatusListApi()).statusLists
+      const second = service(stores, tokenStatusListApi()).statusLists
       const list = await first.createStatusList({ size: 1_024 })
       const coordinates = { statusListId: list.id, statusListIndex: 4 }
       await first.bindIndex(coordinates)

@@ -9,7 +9,12 @@
     "paths": {
       "@verana-labs/*": ["./packages/*/src"],
       "@credo-ts/anoncreds/didcomm": ["./node_modules/@credo-ts/anoncreds/build/didcomm/index.d.mts"],
-      "@credo-ts/webvh/anoncreds": ["./node_modules/@credo-ts/webvh/build/anoncreds/index.d.mts"]
+      "@credo-ts/webvh/anoncreds": ["./node_modules/@credo-ts/webvh/build/anoncreds/index.d.mts"],
+      "@credo-ts/drizzle-storage/core": ["./node_modules/@credo-ts/drizzle-storage/build/core/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/didcomm": ["./node_modules/@credo-ts/drizzle-storage/build/didcomm/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/anoncreds": ["./node_modules/@credo-ts/drizzle-storage/build/anoncreds/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/openid4vc": ["./node_modules/@credo-ts/drizzle-storage/build/openid4vc/bundle.d.mts"],
+      "@credo-ts/drizzle-storage/tenants": ["./node_modules/@credo-ts/drizzle-storage/build/tenants/bundle.d.mts"]
     },
     "types": ["vitest", "node"]
   },

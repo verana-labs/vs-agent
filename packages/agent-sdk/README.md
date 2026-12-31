@@ -17,7 +17,6 @@ import { getNodeHttpServer } from '@credo-ts/node'
 const agent = createVsAgent({
   plugins: [
     setupBaseDidComm({
-      walletConfig: { dbPath: './wallet' },
       publicApiBaseUrl: 'https://api.example.com',
       endpoints: ['https://agent.example.com/didcomm'],
     }),
@@ -28,6 +27,9 @@ const agent = createVsAgent({
 
 await agent.initialize()
 ```
+
+The agent holds no storage and no key store module: the application adds them to `config` or to the
+modules of a plugin. The VS Agent app builds its own (`apps/vs-agent/src/installation`).
 
 ## Indexer WebSocket
 

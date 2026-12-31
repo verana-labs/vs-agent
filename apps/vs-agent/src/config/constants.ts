@@ -1,6 +1,4 @@
-import { AskarPostgresStorageConfig } from '@credo-ts/askar'
 import { DidCommProofState } from '@credo-ts/didcomm'
-import { KdfMethod } from '@openwallet-foundation/askar-nodejs'
 import dotenv from 'dotenv'
 
 import packageJson from '../../package.json'
@@ -14,12 +12,8 @@ import {
   logLevelName,
   parsePort,
 } from './runtimeConfig'
-import { applySupersededVars } from './supersededVars'
 
 dotenv.config()
-
-// Read before anything below resolves a variable, so a carried-over value is in place.
-export const SUPERSEDED_VAR_WARNINGS = applySupersededVars(process.env)
 
 export const AGENT_VERSION: string = packageJson.version
 // Container build variant, set by the Docker image (vs-agent or vs-agent-mrtd); shown in the UI footer.
@@ -47,38 +41,6 @@ export const ADMIN_API_CORS_ORIGINS = (process.env.ADMIN_API_CORS_ORIGINS ?? '')
 
 export const EVENTS_WEBHOOK_URL = process.env.EVENTS_WEBHOOK_URL?.trim() || undefined
 export const EVENTS_WEBHOOK_API_KEY = process.env.EVENTS_WEBHOOK_API_KEY?.trim() || undefined
-
-// Wallet and Database
-export const AGENT_WALLET_ID = process.env.AGENT_WALLET_ID
-export const AGENT_WALLET_KEY = process.env.AGENT_WALLET_KEY
-export const AGENT_WALLET_KEY_DERIVATION_METHOD = process.env.AGENT_WALLET_KEY_DERIVATION_METHOD
-export const POSTGRES_HOST = process.env.POSTGRES_HOST
-export const POSTGRES_USER = process.env.POSTGRES_USER
-export const POSTGRES_PASSWORD = process.env.POSTGRES_PASSWORD
-export const POSTGRES_ADMIN_USER = process.env.POSTGRES_ADMIN_USER
-export const POSTGRES_ADMIN_PASSWORD = process.env.POSTGRES_ADMIN_PASSWORD
-
-export const askarPostgresConfig: AskarPostgresStorageConfig = {
-  type: 'postgres',
-  config: {
-    host: POSTGRES_HOST as string,
-    connectTimeout: 10,
-  },
-  credentials: {
-    account: POSTGRES_USER as string,
-    password: POSTGRES_PASSWORD as string,
-    adminAccount: POSTGRES_USER as string,
-    adminPassword: POSTGRES_PASSWORD as string,
-  },
-}
-
-export const keyDerivationMethodMap: {
-  [key: string]: `${KdfMethod.Argon2IInt}` | `${KdfMethod.Argon2IMod}` | `${KdfMethod.Raw}`
-} = {
-  ARGON2I_INT: KdfMethod.Argon2IInt,
-  ARGON2I_MOD: KdfMethod.Argon2IMod,
-  RAW: KdfMethod.Raw,
-}
 
 // Dev/debugging settings
 export const AGENT_LOG_LEVEL_NAME = logLevelName(process.env.AGENT_LOG_LEVEL, DEFAULT_AGENT_LOG_LEVEL)
@@ -177,12 +139,6 @@ export const OID4VC_CREDENTIAL_OFFER_EXPIRATION_SECONDS =
   process.env.OID4VC_CREDENTIAL_OFFER_EXPIRATION_SECONDS
 export const OID4VC_PRESENTATION_REQUEST_EXPIRATION_SECONDS =
   process.env.OID4VC_PRESENTATION_REQUEST_EXPIRATION_SECONDS
-
-//Storage update configuration sqlite
-export const AGENT_AUTO_UPDATE_STORAGE_ON_STARTUP =
-  process.env.AGENT_AUTO_UPDATE_STORAGE_ON_STARTUP !== 'false'
-
-export const AGENT_BACKUP_BEFORE_STORAGE_UPDATE = process.env.AGENT_BACKUP_BEFORE_STORAGE_UPDATE !== 'false' // removed on credo-ts v0.6.0
 
 // Verana network
 export const VERANA_INDEXER_BASE_URL = process.env.VERANA_INDEXER_BASE_URL ?? ''
