@@ -10,6 +10,10 @@ import express, { type ErrorRequestHandler, type Express } from 'express'
 import packageJson from '../package.json'
 
 import { readInstallationConfig } from './config/installation'
+import { startIndexerClient } from './indexer/http'
+import { IndexerStore } from './indexer/store'
+import { IndexerSubscriptions } from './indexer/subscriptions'
+import { TenantRegistry } from './indexer/tenantRegistry'
 import { type Installation, InstallationStartError, startInstallation } from './installation/installation'
 import { resolveTenant, TenantService } from './installation/tenants'
 import { TsLogger } from './utils/logger'
@@ -39,8 +43,8 @@ const errorHandler =
 
 /**
  * The health paths of [VSA-OBS-4] on an internal listener, without a detail of a tenant. `live` answers
- * as soon as the listener accepts, so a replica that waits for the start-up lock stays alive. `ready`
- * answers once the installation serves its public interface.
+ * as soon as the listener accepts, so a replica that waits for the start-up lock or for an indexer stays
+ * alive. `ready` answers once the installation serves its public interface and its subscriptions caught up.
  */
 function healthApp(isReady: () => boolean): Express {
   const app = express()
@@ -59,8 +63,9 @@ async function run(logger: BaseLogger) {
   logger.info(`VS Agent ${packageJson.version}, TENANCY ${config.tenancy}`)
 
   let ready = false
+  let subscriptions: IndexerSubscriptions | undefined
   const healthServer = await listen(
-    healthApp(() => ready),
+    healthApp(() => ready && subscriptions?.ready === true),
     config.healthPort,
     'Health interface',
     logger,
@@ -75,6 +80,19 @@ async function run(logger: BaseLogger) {
     process.exit(1)
   }
 
+  const indexer = await startIndexerClient(config.indexer, logger)
+  const indexerStore = new IndexerStore(installation.store.database)
+  subscriptions = new IndexerSubscriptions(
+    installation.agent,
+    installation.store,
+    indexer.client,
+    new TenantRegistry(indexer.client, indexerStore, logger),
+    indexerStore,
+    logger,
+    () => void indexer.client.refreshStatus(),
+  )
+  subscriptions.start()
+
   const publicApp = express()
   publicApp.use(resolveTenant(new TenantService(installation.agent, config.tenantDomain)))
   publicApp.use((_req, res) => res.status(404).end())
@@ -87,6 +105,8 @@ async function run(logger: BaseLogger) {
     ready = false
     try {
       await closeServer(publicServer)
+      await subscriptions?.stop()
+      indexer.client.stop()
       await installation.agent.shutdown()
       await installation.store.close()
       await closeServer(healthServer)
