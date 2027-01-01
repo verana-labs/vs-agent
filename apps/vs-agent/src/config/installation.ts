@@ -41,6 +41,21 @@ export type StoreConfig =
       password: string
     }
 
+/**
+ * An entry of `VPR_ECS_WHITELIST`. `listed` stays as the operator gave it: a value that is not a time makes the
+ * entry void at start ([VSA-CFG-ENV-4]).
+ */
+export interface EcsWhitelistEntry {
+  id: string
+  listed?: unknown
+}
+
+export interface IndexerConfig {
+  /** In order of preference ([VSA-VPR-READ-3]). */
+  urls: string[]
+  ecsWhitelist: EcsWhitelistEntry[]
+}
+
 export interface InstallationConfig {
   tenancy: 'single' | 'multi'
   tenantDomain?: string
@@ -49,6 +64,7 @@ export interface InstallationConfig {
   publicApiPort: number
   /** The internal listener of the health paths, until #916 and #917 bring the listeners of the spec. */
   healthPort: number
+  indexer: IndexerConfig
 }
 
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -75,6 +91,43 @@ const keyVaultUrl = z
     return !url.search && !url.hash && /^(.*)\/keys\/([^/]+)$/.test(url.pathname.replace(/\/$/, ''))
   }, 'must end with /keys/<name of the key>, without a query')
 
+// http is for an indexer on this machine only, for development.
+const indexerUrl = z
+  .url({ protocol: /^https?$/, error: 'must hold https URLs' })
+  .refine(value => {
+    const url = new URL(value)
+    return url.protocol === 'https:' || LOOPBACK_HOSTS.includes(url.hostname)
+  }, 'must hold https URLs; http is accepted for localhost only')
+  .refine(value => {
+    const url = new URL(value)
+    return !url.search && !url.hash
+  }, 'must hold base URLs, without a query')
+  .refine(value => {
+    const url = new URL(value)
+    return !url.username && !url.password
+  }, 'must hold URLs without a user name or a password')
+
+const indexerUrls = z
+  .string()
+  .transform(value => value.split(',').map(url => url.trim().replace(/\/+$/, '')))
+  .pipe(z.array(indexerUrl).min(1))
+
+const ecsWhitelist = z
+  .string()
+  .transform((value, ctx) => {
+    try {
+      return JSON.parse(value)
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'must be JSON' })
+      return z.NEVER
+    }
+  })
+  .pipe(
+    z.array(z.object({ id: registryId, listed: z.unknown() }).strict(), {
+      error: 'must be a JSON array of { "id", "listed" }',
+    }),
+  )
+
 const variables = z.object({
   TENANCY: z.enum(['single', 'multi']).default('single'),
   TENANT_DOMAIN: hostName.optional(),
@@ -90,6 +143,8 @@ const variables = z.object({
   POSTGRES_PASSWORD: z.string().optional(),
   PUBLIC_API_PORT: port.default(DEFAULT_PUBLIC_API_PORT),
   ADMIN_API_PORT: port.default(DEFAULT_ADMIN_API_PORT),
+  VPR_INDEXER_URLS: indexerUrls,
+  VPR_ECS_WHITELIST: ecsWhitelist,
 })
 
 const schema = variables.transform((env, ctx): InstallationConfig => {
@@ -137,6 +192,7 @@ const schema = variables.transform((env, ctx): InstallationConfig => {
     store,
     publicApiPort: env.PUBLIC_API_PORT,
     healthPort: env.ADMIN_API_PORT,
+    indexer: { urls: env.VPR_INDEXER_URLS, ecsWhitelist: env.VPR_ECS_WHITELIST },
   }
 })
 
