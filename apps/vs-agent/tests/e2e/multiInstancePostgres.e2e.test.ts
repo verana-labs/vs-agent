@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { readInstallationConfig } from '../../src/config/installation'
 import { type Installation, startInstallation } from '../../src/installation/installation'
+import { IdentifierService } from '../../src/installation/identifiers'
 import {
   VsAgentTenantHostRecord,
   VsAgentTenantHostRepository,
@@ -207,6 +208,18 @@ describe('VS Agent installation on Postgres', () => {
     expect(sameTenant[0].credoTenantId).toBeTruthy()
     expect(sameTenant[1].credoTenantId).toBe(sameTenant[0].credoTenantId)
     expect(await a.agent.modules.tenants.getAllTenants()).toHaveLength(tenantsBefore + 1)
+  })
+
+  it('gives a tenant one identifier, when two replicas create it at the same time', async () => {
+    const [a, b] = await Promise.all([start(multi()), start(multi())])
+    const [first, second] = [a, b].map(({ agent }) => new IdentifierService(agent, 'webvh'))
+    const host = 'shop.tenants.example'
+    const tenants = new TenantService(a.agent, 'tenants.example')
+    const shop = await tenants.create({ tenantId: 'shop', corporationId: '7', name: 'shop' })
+
+    const [did, again] = await Promise.all([first.create(host), second.create(host)])
+    expect(again).toBe(did)
+    expect((await second.findPublished(shop, host))?.didLog?.[0].state.id).toBe(did)
   })
 
   it('ends a create, a close and a discard that a stop interrupted', async () => {

@@ -25,21 +25,16 @@ These variables are usually important for every deployment, since they define ho
 | PUBLIC_API_PORT            | Port where the public endpoints and inbound DIDComm are served    | 3001                    |
 | ADMIN_API_PORT             | Administration API port, must differ from PUBLIC_API_PORT         | 3000                    |
 | PUBLIC_API_BASE_URL        | Public base URL where the agent is reachable. **Required**        | none                    |
-| AGENT_PUBLIC_DID_METHOD    | DID method for the agent's public DID: `webvh` or `web`           | webvh                   |
 | EVENTS_WEBHOOK_URL         | URL the agent posts every event to. No event is delivered when unset | (none)               |
 | EVENTS_WEBHOOK_API_KEY     | Secret sent as `Authorization: Bearer` with every event delivery  | (none)                  |
 
 VS Agent includes a public and an administration interface, each running in ports 3001 and 3000 respectively (which could be overriden by setting `PUBLIC_API_PORT` and `ADMIN_API_PORT` in case you are running the application locally and these ports are used by other apps).
 
-In order to make your agent reachable by other VS agents and user agents like Hologram, you need to expose your `PUBLIC_API_PORT` to the internet and set `PUBLIC_API_BASE_URL` to the URL where it is publicly accessible. The agent derives its public DID location from that URL: the host, the port (`%3A`-encoded) and any path segments (colon-separated). For example, `https://myagent.com:3001` yields `did:web:myagent.com%3A3001`, and `https://example.com/dids/issuer` yields `did:webvh:<SCID>:example.com:dids:issuer`. For `did:webvh` (the default method), the `SCID` is calculated automatically. The URL must not contain userinfo, a query or a fragment.
+In order to make your agent reachable by other VS agents and user agents like Hologram, you need to expose your `PUBLIC_API_PORT` to the internet and set `PUBLIC_API_BASE_URL` to the URL where it is publicly accessible. The URL must not contain userinfo, a query or a fragment.
 
 > **Note**: You'll need HTTPS in order to fully support the did:web and did:webvh specifications.
 >
 > Peers connect to the agent through its public DID, no explicit invitation is needed ([VSA-PUB-DID](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#vsa-pub-did-did-document-and-did-log)).
->
-> When `PUBLIC_API_BASE_URL` contains a path, the DID document is served at `<base>/did.json` and `<base>/did.jsonl` instead of under `/.well-known`. This assumes the reverse proxy strips the base path before forwarding requests to the agent.
->
-> The persisted DID wins across restarts: if `PUBLIC_API_BASE_URL` later derives a different location than the one the DID was created for, the agent refuses to start. Restore the previous URL, or deliberately reset the wallet to mint a new DID.
 
 Besides these parameters, you are likely to use your VS Agent alongside a **controller** app that will be sending messages and also receiving events from it (such as new messages arrived, new connections, etc.). For that purpose, you'll need to set up an `EVENTS_WEBHOOK_URL` for your VS Agent to be able to send WebHooks to it. See the [Events API](https://github.com/verana-labs/verana-spec/blob/main/v4/vs-agent/spec.md#events-api) of the specification for the envelope and the event catalog.
 
@@ -49,6 +44,7 @@ Besides these parameters, you are likely to use your VS Agent alongside a **cont
 | -------------------- | ----------- | ------------- |
 | TENANCY              | `single` or `multi` | single |
 | TENANT_DOMAIN        | Required with `multi`. A tenant prepared with a name gets the host `<name>.<TENANT_DOMAIN>` | none |
+| DID_METHOD           | `webvh` or `web`. The method of each identifier that the agent creates. An identifier keeps the method it was created with | webvh |
 | KEY_ENCRYPTION_KEY   | With `single` and without a vault: the key that encrypts the key store, 32 bytes in base64 (`openssl rand -base64 32`). Never logged | none |
 | KEY_VAULT_URL        | Required with `multi`. The vault key that encrypts the key of the key store: `https://<vault>.vault.azure.net/keys/<name>`, or `https://<host>/v1/<mount>/keys/<name>` for a transit engine. `http` is accepted for `localhost` only | none |
 | KEY_VAULT_TYPE       | `azure` or `transit`. Required with `KEY_VAULT_URL` | none |
@@ -74,6 +70,15 @@ certificate of the server.
 - **OpenBao or Vault transit.** Create the key beforehand. Give a short-lived token, renewed outside the agent,
   with a policy limited to that key: `read` on `<mount>/keys/<name>`, and `update` on `<mount>/encrypt/<name>`
   and `<mount>/decrypt/<name>`.
+
+**Open paths.** The agent serves these two paths on the host of a `prepared` or `active` tenant, to any
+origin. A proxy in front of the agent can close the other paths of a tenant. It must leave these two open, so
+that the DID of the tenant still resolves.
+
+| Path                     | Answer |
+| ------------------------ | ------ |
+| `/.well-known/did.json`  | The DID Document. For a `did:webvh`, the parallel `did:web` document of did:webvh 1.0 |
+| `/.well-known/did.jsonl` | The DID log of a `did:webvh`. `404` for a `did:web` |
 
 **A new record or a change of a record.** Edit `src/installation/schema/postgres.ts` and `sqlite.ts`, then run
 `pnpm migrations:generate <name>` in `apps/vs-agent`. It writes one migration for each dialect under

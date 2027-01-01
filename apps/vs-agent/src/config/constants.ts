@@ -24,7 +24,6 @@ export const VS_AGENT_BUILD = process.env.VS_AGENT_BUILD || 'vs-agent'
 export const PUBLIC_API_PORT = parsePort(process.env.PUBLIC_API_PORT, DEFAULT_PUBLIC_API_PORT)
 export const ADMIN_API_PORT = parsePort(process.env.ADMIN_API_PORT, DEFAULT_ADMIN_API_PORT)
 
-export const AGENT_PUBLIC_DID_METHOD = (process.env.AGENT_PUBLIC_DID_METHOD ?? 'webvh').trim().toLowerCase()
 export const PUBLIC_API_BASE_URL = process.env.PUBLIC_API_BASE_URL
 
 export const ADMIN_API_PUBLIC_URL = process.env.ADMIN_API_PUBLIC_URL

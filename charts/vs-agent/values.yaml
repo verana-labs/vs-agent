@@ -16,6 +16,7 @@ didcommPort: 3001 # PUBLIC_API_PORT: the public interface, where the Host header
 # Installation
 tenancy: single # TENANCY: single or multi
 tenantDomain: "" # TENANT_DOMAIN: required with multi; a tenant prepared with a name gets <name>.<tenantDomain>
+didMethod: webvh # DID_METHOD: webvh or web, the method of each identifier that the agent creates
 
 # Custody of the key that encrypts the key store. Give either keyEncryptionKey (single only) or keyVault.
 keyEncryptionKey:
