@@ -251,20 +251,20 @@ export class IndexerSubscriptions {
       if (!this.current(session)) return
       const subscribed = await this.open(selection, session)
       if (!this.current(session)) return
-      await this.serial(async () => {
-        if (!this.current(session)) return
+      const reopen = await this.serial(async () => {
+        if (!this.current(session)) return false
         this.useSelection(selection)
         await this.registry.forgetOthers(selection.tenants)
         const cursor = await this.indexerStore.readCursor()
         this.applied = cursor.block ? BigInt(cursor.block) : undefined
         this.lastEventId = cursor.eventId ? BigInt(cursor.eventId) : undefined
-        if (!subscribed) return
+        if (!subscribed) return false
         if (this.applied === undefined) {
           await this.moveCursor(session, subscribed.block - ONE)
         } else if (this.applied < subscribed.block - ONE) {
           await this.catchUp(selection, session, subscribed.block - ONE)
         }
-        if (!this.current(session)) return
+        if (!this.current(session)) return false
         for (const block of session.pending.keys())
           if (block <= (this.applied as bigint)) session.pending.delete(block)
         // A new tenant is read at the block before the subscriptions, whose time the indexer gave.
@@ -272,12 +272,24 @@ export class IndexerSubscriptions {
           block: String(this.applied),
           time: this.applied === subscribed.block - ONE ? blockDate(subscribed.time) : null,
         }
+        let read = false
         for (const tenant of selection.tenants) {
-          if (!this.current(session)) return
-          if (!(await this.registry.hasTenant(tenant))) await this.registry.readTenant(tenant, at)
+          if (!this.current(session)) return false
+          if (await this.registry.hasTenant(tenant)) continue
+          await this.registry.readTenant(tenant, at)
+          read = true
         }
+        if (!read) return false
+        // The first read of a tenant gives its service entry, which names it in the later blocks.
+        const after = await this.select()
+        this.useSelection(after)
+        return this.selectorsKey(after) !== this.selectorsKey(selection)
       })
       if (!this.current(session)) return
+      if (reopen) {
+        this.restart(0)
+        return
+      }
       this.caughtUp = true
       session.live = true
       this.drain(session)
@@ -367,6 +379,10 @@ export class IndexerSubscriptions {
     } catch (error) {
       this.logger.warn(`The dates of the registry were not checked: ${error.message}`)
     }
+  }
+
+  private selectorsKey(selection: Selection): string {
+    return JSON.stringify([this.changeSelectors(selection), this.eventSelectors(selection)])
   }
 
   private changeSelectors(selection: Selection): ChangeSelector[] {
