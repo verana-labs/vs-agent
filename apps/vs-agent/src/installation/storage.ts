@@ -24,6 +24,12 @@ const POOL_SIZE = 10
 const CONNECT_TIMEOUT_MS = 10_000
 const IDLE_TIMEOUT_MS = 30_000
 const STATEMENT_TIMEOUT_MS = 60_000
+// A holder of a lock that stops answering loses it within about 25 s.
+const LOCK_PING_MS = 10_000
+const LOCK_PING_TIMEOUT_MS = 5_000
+const LOCK_KEEPALIVE_IDLE_S = 10
+const LOCK_KEEPALIVE_INTERVAL_S = 5
+const LOCK_KEEPALIVE_COUNT = 3
 
 /** The one row that ties the store to its key store and to the key that opens it. */
 export interface InstallationRow {
@@ -50,6 +56,15 @@ export interface InstallationStore {
   ): Promise<void>
   setMarker(marker: Pick<InstallationRow, 'markerKeyId' | 'markerPublicKey'>): Promise<void>
   close(): Promise<void>
+  /**
+   * Takes a session lock that one replica holds until `release`, or until its connection ends or stops
+   * answering, which calls `onLost`. Undefined when another replica holds it.
+   */
+  tryHoldLock(lockId: number, onLost: (error: Error) => void): Promise<HeldLock | undefined>
+}
+
+export interface HeldLock {
+  release(): Promise<void>
 }
 
 // The same name as the migrate command of the CLI of @credo-ts/drizzle-storage.
@@ -123,6 +138,51 @@ async function openPostgres(
       }
     },
     close: () => pool.end(),
+    async tryHoldLock(lockId, onLost) {
+      const client = new Client({
+        ...connection,
+        database: RECORDS_DATABASE,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: LOCK_KEEPALIVE_IDLE_S * 1000,
+        query_timeout: LOCK_PING_TIMEOUT_MS,
+      })
+      let held = false
+      let released = false
+      let ping: NodeJS.Timeout | undefined
+      const end = () => {
+        released = true
+        clearInterval(ping)
+        return client.end().catch(() => undefined)
+      }
+      const lose = (error: Error) => {
+        if (!held || released) return
+        void end()
+        onLost(error)
+      }
+      client.on('error', lose)
+      client.on('end', () => lose(new Error('the connection of the lock ended')))
+      await client.connect()
+      try {
+        // The server then ends the session of a holder whose host is gone, which frees the lock.
+        await client.query(`SET tcp_keepalives_idle = ${LOCK_KEEPALIVE_IDLE_S}`)
+        await client.query(`SET tcp_keepalives_interval = ${LOCK_KEEPALIVE_INTERVAL_S}`)
+        await client.query(`SET tcp_keepalives_count = ${LOCK_KEEPALIVE_COUNT}`)
+        const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [lockId])
+        if (!rows[0]?.locked) {
+          await end()
+          return undefined
+        }
+      } catch (error) {
+        await end()
+        throw error
+      }
+      ping = setInterval(() => {
+        client.query('SELECT 1').catch(error => lose(new Error(`the lock does not answer: ${error.message}`)))
+      }, LOCK_PING_MS)
+      ping.unref()
+      held = true
+      return { release: end }
+    },
   }
 }
 
@@ -202,6 +262,7 @@ async function openSqlite(file: string): Promise<InstallationStore> {
       }
     },
     close: async () => client.close(),
+    tryHoldLock: async () => ({ release: async () => undefined }),
   }
 }
 
