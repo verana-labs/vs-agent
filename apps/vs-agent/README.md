@@ -4,9 +4,9 @@ Verifiable Service Agent is a web application that allows to create Verifiable S
 
 > **Version 5 in progress ([#936](https://github.com/verana-labs/vs-agent/issues/936)).** The agent of this
 > branch opens its store and key store, serves `/v5/health/live` and `/v5/health/ready` on `ADMIN_API_PORT`, and
-> finds the tenant of each request on `PUBLIC_API_PORT` from its `Host` header. It reads only the variables of
-> [Installation](#installation-tenancy-keys-and-store). The other sections describe the v4 interfaces, which later
-> phases bring back.
+> finds the tenant of each request on `PUBLIC_API_PORT` from its `Host` header. It follows its tenants in the
+> registry through an indexer. It reads only the variables of [Installation](#installation-tenancy-keys-and-store).
+> The other sections describe the v4 interfaces, which later phases bring back.
 
 ## Configuration
 
@@ -56,6 +56,8 @@ Besides these parameters, you are likely to use your VS Agent alongside a **cont
 | POSTGRES_HOST        | PostgreSQL host, as `host` or `host:port`. Unset: SQLite under `<home>/.afj/data` | none |
 | POSTGRES_USER        | PostgreSQL user, allowed to create databases. Required with `POSTGRES_HOST` | none |
 | POSTGRES_PASSWORD    | PostgreSQL password. Required with `POSTGRES_HOST` | none |
+| VPR_INDEXER_URLS     | Required. The indexers of the registry, comma-separated, in order of preference: `https://<host>`, or `http` for `localhost` only, without a user name or a password. The agent uses the first one that answers, crawls, gives a `vpr_id` and applies the ECS whitelist of the agent | none |
+| VPR_ECS_WHITELIST    | Required. The Ecosystems whose ECS credential schemas the agent accepts, as a JSON array: `[{"id":"12","listed":"2026-12-01T00:00:00Z"}]`. `[]` accepts none. The agent logs, and ignores, an entry whose Ecosystem does not exist or was created after `listed` | none |
 | TAILS_DIRECTORY_PATH | Directory where AnonCreds revocation tails files are stored and served from. Must be on durable storage that survives restarts, and on a shared volume when running multiple instances. | `<home>/.afj/data/tails` |
 
 The agent keeps two stores: the records, in the database `vs-agent` or in `<home>/.afj/data/vs-agent.db`, and
@@ -125,10 +127,7 @@ These variables connect the agent to the Verana network (permission management, 
 | `VERANA_RPC_ENDPOINT_URL`                  | REQUIRED    | Verana blockchain RPC endpoint URL.                                                                                                                                                                                                     |
 | `VERANA_ACCOUNT_MNEMONIC`                  | REQUIRED    | BIP-39 mnemonic for the agent's Verana account. This account is the agent's `vs_operator`: it holds only the `VSOperatorAuthorization` records granted on the agent's own Participant entries. |
 | `VERANA_CHAIN_ID`                          | OPTIONAL    | Chain ID (the chain client defaults to the network's chain ID if not set). Required for the VS-CONN-VS trust gate.                                                                                                                      |
-| `VERANA_INDEXER_BASE_URL`                  | REQUIRED    | Verana indexer URL (e.g. `https://...`). Used to establish a WebSocket connection for subscribing to real-time ledger notifications related to the agent DID.                                                                           |
-| `VERANA_INDEXER_DEFAULT_HANDLERS_OVERRIDE` | OPTIONAL    | Comma-separated indexer event types whose default handler is disabled (or `*` for all), so a backend behind the container can override them and react via the `vpr.notification` webhook event. The event is delivered either way. State-sync bookkeeping is never affected. |
-| `VERANA_INDEXER_SUBSCRIPTION_SCOPE`        | OPTIONAL    | Scope of the indexer subscription and REST catch-up: `did` (default, only the agent's own DID) or `corporation` (all events for `VERANA_CORPORATION_ID`).                                                                               |
-| `VERANA_CORPORATION_ID`                    | REQUIRED    | The VPR `Corporation.id` the agent belongs to. Also scopes the indexer subscription when `VERANA_INDEXER_SUBSCRIPTION_SCOPE` is `corporation`.                                                                                          |
+| `VERANA_CORPORATION_ID`                    | REQUIRED    | The VPR `Corporation.id` the agent belongs to.                                                                                          |
 | `AGENT_MODE`                               | OPTIONAL    | `standalone` (default) or `delegated`. Selects how the agent obtains its ECS credentials at startup.                                                                                                                                    |
 | `AGENT_DELEGATED_PARENT_VS_DID`            | CONDITIONAL | DID of the parent Verifiable Service that issues the Service credential. The agent onboards as a HOLDER against the parent. Required when `AGENT_MODE` is `delegated`.                                                                   |
 | `VERANA_GAS_ADJUSTMENT`                    | OPTIONAL    | Multiplier applied to the simulated gas of each transaction, the same idea as veranad's `--gas-adjustment`. Defaults to `1.5`. Raise it if a transaction reports `out of gas` although its simulation succeeded. |
