@@ -1,3 +1,11 @@
+CREATE TABLE `VsAgentIndexerCursor` (
+	`id` text PRIMARY KEY NOT NULL,
+	`block` text,
+	`event_id` text,
+	`checked_at` integer,
+	`updated_at` integer NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE `VsAgentInstallation` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tenancy` text NOT NULL,
@@ -9,6 +17,22 @@ CREATE TABLE `VsAgentInstallation` (
 	`created_at` integer NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `VsAgentRegistryEntry` (
+	`id` text PRIMARY KEY NOT NULL,
+	`scope` text NOT NULL,
+	`kind` text NOT NULL,
+	`key` text NOT NULL,
+	`block` text NOT NULL,
+	`block_time` integer,
+	`data` text NOT NULL,
+	`starts_at` integer,
+	`ends_at` integer,
+	`updated_at` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `vs_agent_registry_entry_scope_idx` ON `VsAgentRegistryEntry` (`scope`,`kind`);--> statement-breakpoint
+CREATE INDEX `vs_agent_registry_entry_starts_idx` ON `VsAgentRegistryEntry` (`starts_at`);--> statement-breakpoint
+CREATE INDEX `vs_agent_registry_entry_ends_idx` ON `VsAgentRegistryEntry` (`ends_at`);--> statement-breakpoint
 CREATE TABLE `VsAgentTenant` (
 	`context_correlation_id` text NOT NULL,
 	`id` text NOT NULL,
