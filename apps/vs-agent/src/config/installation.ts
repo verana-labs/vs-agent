@@ -44,6 +44,7 @@ export type StoreConfig =
 export interface InstallationConfig {
   tenancy: 'single' | 'multi'
   tenantDomain?: string
+  didMethod: 'webvh' | 'web'
   keyCustody: KeyCustody
   store: StoreConfig
   publicApiPort: number
@@ -78,6 +79,7 @@ const keyVaultUrl = z
 const variables = z.object({
   TENANCY: z.enum(['single', 'multi']).default('single'),
   TENANT_DOMAIN: hostName.optional(),
+  DID_METHOD: z.enum(['webvh', 'web']).default('webvh'),
   KEY_VAULT_URL: keyVaultUrl.optional(),
   KEY_VAULT_TYPE: z.enum(KEY_VAULT_TYPES).optional(),
   VAULT_TOKEN: z.string().optional(),
@@ -133,6 +135,7 @@ const schema = variables.transform((env, ctx): InstallationConfig => {
   return {
     tenancy: env.TENANCY,
     tenantDomain: env.TENANT_DOMAIN,
+    didMethod: env.DID_METHOD,
     keyCustody,
     store,
     publicApiPort: env.PUBLIC_API_PORT,

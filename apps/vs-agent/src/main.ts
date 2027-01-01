@@ -11,6 +11,7 @@ import packageJson from '../package.json'
 
 import { readInstallationConfig } from './config/installation'
 import { type Installation, InstallationStartError, startInstallation } from './installation/installation'
+import { didRoutes, IdentifierService } from './installation/identifiers'
 import { resolveTenant, TenantService } from './installation/tenants'
 import { TsLogger } from './utils/logger'
 
@@ -77,6 +78,7 @@ async function run(logger: BaseLogger) {
 
   const publicApp = express()
   publicApp.use(resolveTenant(new TenantService(installation.agent, config.tenantDomain)))
+  publicApp.use(didRoutes(new IdentifierService(installation.agent, config.didMethod)))
   publicApp.use((_req, res) => res.status(404).end())
   publicApp.use(errorHandler(logger))
   const publicServer = await listen(publicApp, config.publicApiPort, 'Public interface', logger)

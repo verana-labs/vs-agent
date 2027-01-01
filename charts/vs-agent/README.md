@@ -46,6 +46,7 @@ serves its public interface.
 | -------------- | ----------- | -------- |
 | `tenancy`      | `TENANCY`: `single` or `multi` | `single` |
 | `tenantDomain` | `TENANT_DOMAIN`: required with `multi`. A tenant prepared with a name gets the host `<name>.<tenantDomain>` | `""` |
+| `didMethod`    | `DID_METHOD`: `webvh` or `web`, the method of each identifier that the agent creates | `webvh`  |
 
 The public route serves `ingress.host` only. A `multi` installation needs a route for each host of its tenants,
 which this chart does not publish yet.

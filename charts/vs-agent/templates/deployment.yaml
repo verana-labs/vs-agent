@@ -182,6 +182,8 @@ spec:
             - name: TENANT_DOMAIN
               value: {{ tpl .Values.tenantDomain . | quote }}
             {{- end }}
+            - name: DID_METHOD
+              value: {{ .Values.didMethod | quote }}
             - name: ADMIN_API_PORT
               value: {{ .Values.adminPort | quote }}
             - name: PUBLIC_API_PORT
