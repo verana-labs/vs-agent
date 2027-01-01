@@ -17,6 +17,11 @@ didcommPort: 3001 # PUBLIC_API_PORT: the public interface, where the Host header
 tenancy: single # TENANCY: single or multi
 tenantDomain: "" # TENANT_DOMAIN: required with multi; a tenant prepared with a name gets <name>.<tenantDomain>
 
+# Registry
+indexer:
+  urls: [] # VPR_INDEXER_URLS: the indexers, in order of preference, e.g. [https://idx.testnet.verana.network]
+  ecsWhitelist: [] # VPR_ECS_WHITELIST: the accepted Ecosystems, e.g. [{ id: "12", listed: "2026-12-01T00:00:00Z" }]
+
 # Custody of the key that encrypts the key store. Give either keyEncryptionKey (single only) or keyVault.
 keyEncryptionKey:
   existingSecret: "" # Secret that holds KEY_ENCRYPTION_KEY: 32 bytes in base64

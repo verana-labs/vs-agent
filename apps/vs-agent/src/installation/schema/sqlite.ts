@@ -46,3 +46,38 @@ export const vsAgentInstallation = sqliteTable('VsAgentInstallation', {
     .notNull()
     .$defaultFn(() => new Date()),
 })
+
+/** Where the subscriptions of the indexer stopped, and the time of the last check of the dates. */
+export const vsAgentIndexerCursor = sqliteTable('VsAgentIndexerCursor', {
+  id: text().primaryKey(),
+  block: text(),
+  eventId: text('event_id'),
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+/**
+ * What the agent reads from the registry for a tenant or a Corporation, kept in step by the subscriptions
+ * ([VSA-VPR-READ-1]). `startsAt` and `endsAt` are the dates that the agent compares with its clock
+ * ([VSA-VPR-READ-5]), and `blockTime` is the time of the block of the read: a date after it is not in the data.
+ */
+export const vsAgentRegistryEntry = sqliteTable(
+  'VsAgentRegistryEntry',
+  {
+    id: text().primaryKey(),
+    scope: text().notNull(),
+    kind: text().notNull(),
+    key: text().notNull(),
+    block: text().notNull(),
+    blockTime: integer('block_time', { mode: 'timestamp_ms' }),
+    data: text({ mode: 'json' }).notNull(),
+    startsAt: integer('starts_at', { mode: 'timestamp_ms' }),
+    endsAt: integer('ends_at', { mode: 'timestamp_ms' }),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  table => [
+    index('vs_agent_registry_entry_scope_idx').on(table.scope, table.kind),
+    index('vs_agent_registry_entry_starts_idx').on(table.startsAt),
+    index('vs_agent_registry_entry_ends_idx').on(table.endsAt),
+  ],
+)

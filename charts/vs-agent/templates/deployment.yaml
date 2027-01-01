@@ -8,6 +8,9 @@
 {{- if and (eq $tenancy "multi") (not .Values.keyVault.url) }}
 {{- fail "tenancy multi needs keyVault.url: a multi-tenant installation keeps its keys in a vault" }}
 {{- end }}
+{{- if not .Values.indexer.urls }}
+{{- fail "indexer.urls needs at least one indexer: the agent reads the registry through it" }}
+{{- end }}
 {{- if and (eq $tenancy "multi") (not .Values.tenantDomain) }}
 {{- fail "tenancy multi needs tenantDomain: a tenant prepared with a name gets <name>.<tenantDomain>" }}
 {{- end }}
@@ -186,6 +189,10 @@ spec:
               value: {{ .Values.adminPort | quote }}
             - name: PUBLIC_API_PORT
               value: {{ .Values.didcommPort | quote }}
+            - name: VPR_INDEXER_URLS
+              value: {{ join "," .Values.indexer.urls | quote }}
+            - name: VPR_ECS_WHITELIST
+              value: {{ .Values.indexer.ecsWhitelist | default list | toJson | quote }}
             {{- with .Values.keyEncryptionKey.existingSecret }}
             - name: KEY_ENCRYPTION_KEY
               valueFrom:

@@ -7,6 +7,7 @@ import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainer
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { readInstallationConfig } from '../../src/config/installation'
+import { IndexerStore } from '../../src/indexer/store'
 import { type Installation, startInstallation } from '../../src/installation/installation'
 import {
   VsAgentTenantHostRecord,
@@ -33,6 +34,8 @@ function storeEnv(variables: Record<string, string>): NodeJS.ProcessEnv {
     POSTGRES_HOST: `${postgres.getHost()}:${postgres.getMappedPort(5432)}`,
     POSTGRES_USER: 'verana',
     POSTGRES_PASSWORD: 'verana',
+    VPR_INDEXER_URLS: 'http://localhost:3001',
+    VPR_ECS_WHITELIST: '[]',
     ...variables,
   }
 }
@@ -261,5 +264,43 @@ describe('VS Agent installation on Postgres', () => {
     expect((await get('SHOP.tenants.example.')).body).toEqual({ tenantId: 'shop' })
     expect((await get('draft.tenants.example')).status).toBe(404)
     expect((await get('unknown.tenants.example')).status).toBe(404)
+  })
+
+  describe('the lock of the subscriptions of the indexer', () => {
+    const LOCK_ID = 914_000_001
+    const holders = async () =>
+      query<{ pid: number }>(
+        'vs-agent',
+        `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = ${LOCK_ID} AND granted`,
+      )
+
+    it('has one holder among several replicas, and another replica takes it when the connection of the holder ends', async () => {
+      const replicas = await Promise.all([start(multi()), start(multi()), start(multi())])
+      const lost: Error[] = []
+      const locks = await Promise.all(
+        replicas.map(({ store }) => store.tryHoldLock(LOCK_ID, error => void lost.push(error))),
+      )
+      expect(locks.filter(Boolean)).toHaveLength(1)
+      const [holder] = await holders()
+
+      await query('vs-agent', `SELECT pg_terminate_backend(${holder.pid})`)
+      await expect.poll(() => lost.length, { timeout: 20_000 }).toBe(1)
+      const others = replicas.filter((_, index) => !locks[index])
+      const next = await others[0].store.tryHoldLock(LOCK_ID, () => undefined)
+      expect(next).toBeDefined()
+      expect((await holders())[0].pid).not.toBe(holder.pid)
+      await next?.release()
+      for (const lock of locks) await lock?.release()
+    })
+
+    it('stops a former holder that writes the cursor after another replica moved it', async () => {
+      const [first, second] = await Promise.all([start(multi()), start(multi())])
+      const former = new IndexerStore(first.store.database)
+      const holder = new IndexerStore(second.store.database)
+      expect(await former.moveCursor(null, { block: '10', eventId: null })).toBe(true)
+      expect(await holder.moveCursor('10', { block: '11', eventId: '4' })).toBe(true)
+      expect(await former.moveCursor('10', { block: '11', eventId: null })).toBe(false)
+      expect(await holder.readCursor()).toMatchObject({ block: '11', eventId: '4' })
+    })
   })
 })
