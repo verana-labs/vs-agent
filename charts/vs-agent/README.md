@@ -38,7 +38,8 @@ This Helm chart deploys **VS Agent** application with a StatefulSet, supporting 
 
 `/v5/health/live` answers `200` as soon as the listener accepts, before the agent opens its store, so a replica
 that waits for another one to end its start is not restarted. `/v5/health/ready` answers `503` until the agent
-serves its public interface.
+serves its public interface and, on the replica that holds the subscriptions to the indexer, has read the changes
+that it missed.
 
 ### Installation
 
@@ -46,6 +47,13 @@ serves its public interface.
 | -------------- | ----------- | -------- |
 | `tenancy`      | `TENANCY`: `single` or `multi` | `single` |
 | `tenantDomain` | `TENANT_DOMAIN`: required with `multi`. A tenant prepared with a name gets the host `<name>.<tenantDomain>` | `""` |
+
+### Registry
+
+| Parameter              | Description | Default |
+| ---------------------- | ----------- | ------- |
+| `indexer.urls`         | `VPR_INDEXER_URLS`: the indexers of the registry, in order of preference. Required: the chart stops the render without one | `[]` |
+| `indexer.ecsWhitelist` | `VPR_ECS_WHITELIST`: the Ecosystems whose ECS credential schemas the agent accepts, each as `{ id, listed }`. The chart passes the list as JSON | `[]` |
 
 The public route serves `ingress.host` only. A `multi` installation needs a route for each host of its tenants,
 which this chart does not publish yet.
